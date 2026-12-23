@@ -29,7 +29,7 @@ export default function DragList({
   onOrder: (order: string[]) => void
   person: 0 | 1
   row: string
-  onHold?: (held: boolean) => void // picked up or put down
+  onHold?: (held: boolean, id: string) => void // picked up or put down
   compact?: boolean
 }) {
   const text = new Map(entries.map((e) => [e.id, e.text]))
@@ -57,7 +57,7 @@ export default function DragList({
 function Row({
   id, index, count, text, person, row, compact, onMove, onHold,
 }: {
-  id: string; index: number; count: number; text: string; person: 0 | 1; row: string; compact: boolean; onMove: (to: number) => void; onHold?: (held: boolean) => void
+  id: string; index: number; count: number; text: string; person: 0 | 1; row: string; compact: boolean; onMove: (to: number) => void; onHold?: (held: boolean, id: string) => void
 }) {
   // Only the grip starts a drag on touch, so swiping over the list still scrolls the page. A mouse
   // can pick a row up anywhere.
@@ -82,24 +82,26 @@ function Row({
       dragControls={controls}
       onDragStart={() => {
         setHeld(true)
-        onHold?.(true)
+        onHold?.(true, id)
       }}
       onDragEnd={() => {
         setHeld(false)
-        onHold?.(false)
+        onHold?.(false, id)
       }}
-      whileDrag={{ scale: 1.03, zIndex: 20 }}
+      // The compact one is joined to a ribbon, so it can't grow or cast a shadow over the join
+      whileDrag={{ scale: compact ? 1 : 1.03, zIndex: 20 }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
       className={`relative ${row}`}
       style={{ paddingBlock: 'calc(var(--spacing) * 1.04)' }}
     >
       <div
+        data-pill={`${person}${id}`}
         onPointerDown={(e) => {
           if (e.pointerType === 'mouse' && !(e.target as HTMLElement).closest('button')) start(e)
         }}
         className={`flex h-full select-none items-center text-on transition-shadow duration-300 ${person === 0 ? 'bg-a' : 'bg-b'} ${
           compact ? 'rounded-l-2xl' : 'rounded-2xl pr-1.5'
-        } ${held ? 'cursor-grabbing shadow-[0_14px_30px_-10px_rgb(19_39_29/0.45)]' : 'cursor-grab'}`}
+        } ${held ? `cursor-grabbing shadow-[0_14px_30px_-10px_rgb(19_39_29/0.45)] ${compact ? '[clip-path:inset(-40px_0_-40px_-40px)]' : ''}` : 'cursor-grab'}`}
       >
         <button
           type="button"

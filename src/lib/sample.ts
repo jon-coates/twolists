@@ -4,8 +4,8 @@ import type { Character } from './character'
 import type { Occasion } from './occasions'
 import type { Plan } from './plan'
 
-export const YOU: Character = { skin: 0, hair: 1, hairColour: 1, glasses: 0, beard: 0, hat: 4, outfit: 1, accent: 1 }
-export const SAM: Character = { skin: 3, hair: 4, hairColour: 0, glasses: 1, beard: 0, hat: 0, outfit: 2, accent: 2 }
+export const YOU: Character = { body: 0, coat: 0, pattern: 3, accent: 0, eyes: 0, mouth: 1, top: 4, wear: 0 }
+export const SAM: Character = { body: 1, coat: 1, pattern: 1, accent: 1, eyes: 1, mouth: 0, top: 5, wear: 0 }
 
 export const EXAMPLE: Plan = {
   v: 1,
@@ -26,7 +26,7 @@ export const EXAMPLE: Plan = {
     ['2', '1', '3', '7', '4', '8', '5', '9', '6'],
     ['2', '6', '1', '7', '8', '3', '9', '5', '4'],
   ],
-  avatars: ['c01100411', 'c34010022'],
+  avatars: ['m20320231', 'm50410024'],
 }
 
 export function samplePlan(o: Occasion): Plan {

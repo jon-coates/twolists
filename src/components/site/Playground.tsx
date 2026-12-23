@@ -23,19 +23,20 @@ const NAMES: [string, string] = ['You', 'Sam']
 // you respond
 export default function Playground() {
   const [order, setOrder] = useState(['time', 'trip', 'savings', 'home', 'work'])
-  const [held, setHeld] = useState(false)
+  const [held, setHeld] = useState<string | null>(null)
   const score = scoreOf(order, SAMS)
   const row = 'h-14'
   return (
     <div>
-      <Meeting score={score} names={NAMES} characters={FACES} lifting={held} />
+      <Meeting score={score} names={NAMES} characters={FACES} lifting={held !== null} />
       <div className="mt-8 md:mt-10">
         <TwoLists
           entries={ENTRIES}
           orders={[order, SAMS]}
           names={['Yours. Drag to reorder.', 'Sam’s']}
           row={row}
-          left={<DragList entries={ENTRIES} order={order} onOrder={setOrder} onHold={setHeld} person={0} row={row} compact />}
+          held={held}
+          left={<DragList entries={ENTRIES} order={order} onOrder={setOrder} onHold={(on, id) => setHeld(on ? id : null)} person={0} row={row} compact />}
         />
       </div>
     </div>

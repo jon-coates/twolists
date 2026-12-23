@@ -47,10 +47,12 @@ The name, tagline and address are in `src/lib/site.ts`.
 
 ## The characters
 
-They're built in code from simple shapes with three.js, so there are no model files. One renderer draws every scene on a page.
+Each person is a soft creature in their own colour. They're built in code with three.js, so there are no model files. One renderer draws every scene on a page.
 
-- `figure.ts` builds a person from the choices in `src/lib/character.ts`.
-- `poses.ts` holds the moods (ongoing: thinking, carrying, hiding their eyes) and the acts (one-off: a wave, a clap, a high five). To add one, describe where the hands and head go.
+- `figure.ts` builds a creature from the choices in `src/lib/character.ts`.
+- `shape.ts` has the body shapes. Faces, ears and hats ask it where the surface is, so everything fits every shape.
+- `coat.ts` has the fur, the wool and the patterns, which are shaders.
+- `poses.ts` holds the moods (ongoing: thinking, carrying, hiding their eyes) and the acts (one-off: a wave, a clap, a high five). To add one, say where the hands and face go.
 - `props.ts` has the things they hold and what floats around them.
 - `Cast.tsx` puts them on a page. A ref gives you `play`, `toss`, `burst` and `emit`.
 

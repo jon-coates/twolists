@@ -7,16 +7,14 @@ import Cast, { type CastHandle } from '../character/Cast'
 import type { Act } from '../character/engine'
 import Portrait from '../character/Portrait'
 
-const GROUPS = ['Face', 'Hair', 'Clothes'] as const
-// Lightest to deepest, whatever order they're stored in
-const SKIN_ORDER = [4, 0, 1, 2, 3, 5]
+const GROUPS = ['Body', 'Face', 'Extras'] as const
 
 // How they show off what you've just changed
-const SHOW_OFF: Record<PartKey, Act> = { skin: 'wave', hair: 'hair', hairColour: 'hair', glasses: 'glasses', beard: 'chin', hat: 'hat', outfit: 'spin', accent: 'admire' }
+const SHOW_OFF: Record<PartKey, Act> = { body: 'spin', coat: 'hair', pattern: 'admire', accent: 'spin', eyes: 'glasses', mouth: 'giggle', top: 'hat', wear: 'admire' }
 
 // Make your character. The figure turns when you drag it and reacts to each thing you change.
 export default function Maker({ value, onChange, person }: { value: Character; onChange: (c: Character) => void; person: Person }) {
-  const [group, setGroup] = useState<(typeof GROUPS)[number]>('Hair')
+  const [group, setGroup] = useState<(typeof GROUPS)[number]>('Body')
   const cast = useRef<CastHandle>(null)
   const [about, setAbout] = useState('')
   const [asking, setAsking] = useState(false)
@@ -46,7 +44,7 @@ export default function Maker({ value, onChange, person }: { value: Character; o
       if (!res.ok) throw new Error()
       const { parts } = (await res.json()) as { parts: Partial<Character> }
       if (Object.keys(parts).length) transform({ ...value, ...parts })
-      else setNote('Try mentioning your hair, glasses or clothes.')
+      else setNote('Try mentioning its shape, fur, eyes or ears.')
     } catch {
       setNote('The AI isn’t answering right now. You can still pick everything by hand.')
     } finally {
@@ -69,11 +67,11 @@ export default function Maker({ value, onChange, person }: { value: Character; o
         </button>
         <form onSubmit={describe} className="mt-6">
           <label className="block">
-            <span className="text-sm font-semibold text-soft">Or describe yourself</span>
-            <input value={about} onChange={(e) => setAbout(e.target.value)} maxLength={LIMITS.describe} placeholder="Curly red hair, round glasses" autoComplete="off" enterKeyHint="go" className="field mt-2 !text-base" />
+            <span className="text-sm font-semibold text-soft">Or describe one</span>
+            <input value={about} onChange={(e) => setAbout(e.target.value)} maxLength={LIMITS.describe} placeholder="Fluffy, one eye, bunny ears" autoComplete="off" enterKeyHint="go" className="field mt-2 !text-base" />
           </label>
           <button type="submit" disabled={asking || !about.trim()} className="mt-2 min-h-11 w-full rounded-full border-[1.5px] border-line-strong px-5 font-semibold transition-colors enabled:hover:border-ink disabled:opacity-45">
-            {asking ? 'Working on it…' : 'Make me with AI'}
+            {asking ? 'Working on it…' : 'Make it with AI'}
           </button>
           <p role="status" className="mt-2 text-sm text-soft">{note || 'Your description is sent to an AI model.'}</p>
         </form>
@@ -100,12 +98,12 @@ export default function Maker({ value, onChange, person }: { value: Character; o
             <fieldset key={p.key}>
               <legend className="mb-2.5 text-sm font-semibold text-soft">{p.label}</legend>
               <div className="flex flex-wrap gap-2">
-                {(p.key === 'skin' ? SKIN_ORDER : p.options.map((_, i) => i)).map((i) => {
+                {p.options.map((name, i) => {
                   const on = value[p.key] === i
                   const pick = () => {
                     if (!on) onChange({ ...value, [p.key]: i })
                     // Taking something off gets a shake of the head instead
-                    const off = i === 0 && (p.key === 'hat' || p.key === 'glasses' || p.key === 'beard')
+                    const off = i === 0 && (p.key === 'top' || p.key === 'wear')
                     cast.current?.play(0, on ? 'hop' : off ? 'hair' : SHOW_OFF[p.key])
                   }
                   if ('colours' in p)
@@ -113,9 +111,9 @@ export default function Maker({ value, onChange, person }: { value: Character; o
                       <button
                         key={i}
                         type="button"
-                        aria-label={p.options[i]}
+                        aria-label={name}
                         aria-pressed={on}
-                        title={p.options[i]}
+                        title={name}
                         onClick={pick}
                         className={`size-11 rounded-full border-[3px] border-page outline-2 transition-[outline-color] ${on ? 'outline-ink' : 'outline-line hover:outline-line-strong'}`}
                         style={{ background: p.colours[i] }}
@@ -125,15 +123,15 @@ export default function Maker({ value, onChange, person }: { value: Character; o
                     <button
                       key={i}
                       type="button"
-                      aria-label={p.options[i]}
+                      aria-label={name}
                       aria-pressed={on}
-                      title={p.options[i]}
+                      title={name}
                       onClick={pick}
                       className={`grid size-18 place-items-center overflow-hidden rounded-2xl border-2 transition-colors ${
                         on ? `border-ink ${person === 0 ? 'bg-a-soft' : 'bg-b-soft'}` : 'border-transparent bg-well hover:border-line-strong'
                       }`}
                     >
-                      <Portrait character={{ ...value, ...(p.key === 'hair' && { hat: 0 }), [p.key]: i }} person={person} size={64} plain shot={p.group === 'Clothes' ? 'full' : 'head'} />
+                      <Portrait character={{ ...value, [p.key]: i }} person={person} size={64} plain shot={p.group === 'Face' ? 'head' : 'full'} />
                     </button>
                   )
                 })}

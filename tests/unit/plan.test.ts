@@ -30,7 +30,9 @@ describe('links', () => {
     const plan = (await decodePlan(b64(old)))!
     expect(stageOf(plan)).toBe('creator')
     expect(plan.items).toHaveLength(3)
-    expect(decodeCharacter(plan.avatars[0])).toMatchObject({ skin: 1, hair: 3, hairColour: 4, glasses: 2 })
+    expect(decodeCharacter(plan.avatars[0])).toEqual(decodeCharacter('13421'))
+    expect(encodeCharacter(decodeCharacter('13421')!)).toMatch(/^m/)
+    expect(decodeCharacter('c01100411')).not.toBeNull() // the first Two Lists characters
   })
 })
 
@@ -61,8 +63,8 @@ describe('characters', () => {
     }
   })
   it('refuse a code that’s out of range', () => {
-    expect(decodeCharacter('c' + 'z'.repeat(PARTS.length))).toBeNull()
-    expect(decodeCharacter('99999')).toBeNull()
+    expect(decodeCharacter('m' + 'z'.repeat(PARTS.length))).toBeNull()
+    expect(decodeCharacter('m123')).toBeNull()
   })
   it('are the same every time for a name', () => expect(characterFromName('Sam')).toEqual(characterFromName(' sam ')))
 })

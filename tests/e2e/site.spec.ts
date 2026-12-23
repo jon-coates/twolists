@@ -105,20 +105,20 @@ test('writing it all in one go: checks first, and keeps the text if the AI fails
   await expect(page.getByText('Being near my sister')).toBeVisible()
 })
 
-test('describing yourself changes only what you mentioned', async ({ page }) => {
-  await page.route('**/api/character', (r) => r.fulfill({ json: { parts: { hair: 4, glasses: 1 } } }))
+test('describing a character changes only what you mentioned', async ({ page }) => {
+  await page.route('**/api/character', (r) => r.fulfill({ json: { parts: { coat: 3, eyes: 1 } } }))
   await page.goto('/plan')
   await page.getByLabel('Your name').fill('Jon')
   await page.getByLabel('Their name').fill('Alex')
   await press(page, /^Next/)
   await press(page, 'Skip this')
   const before = await page.getByRole('button', { name: 'Pink', exact: true }).getAttribute('aria-pressed')
-  await page.getByLabel('Or describe yourself').fill('Curly hair and round glasses')
-  await press(page, 'Make me with AI')
-  await expect(page.getByRole('button', { name: 'Curls' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByLabel('Or describe one').fill('Woolly with one eye')
+  await press(page, 'Make it with AI')
+  await expect(page.getByRole('button', { name: 'Woolly' })).toHaveAttribute('aria-pressed', 'true')
   expect(await page.getByRole('button', { name: 'Pink', exact: true }).getAttribute('aria-pressed')).toBe(before)
   await page.getByRole('tab', { name: 'Face' }).click()
-  await expect(page.getByRole('button', { name: 'Round' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'One', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('middle ground from AI goes out without names and comes back with them', async ({ page }) => {
@@ -191,4 +191,26 @@ test('the AI routes turn away other sites', async ({ request, baseURL }) => {
   // With no key set they answer 501 before anything else, and never 200
   const res = await request.post(`${baseURL}/api/ideas`, { data: { goal: 'x' }, headers: { origin: 'https://example.com' } })
   expect([403, 501]).toContain(res.status())
+})
+
+test('ribbons on the home page stay joined to a row while it’s dragged', async ({ page }) => {
+  await page.goto('/')
+  const grip = page.getByRole('button', { name: /^One big trip/ })
+  await grip.scrollIntoViewIfNeeded()
+  const at = (await grip.boundingBox())!
+  await page.mouse.move(at.x + 12, at.y + 25)
+  await page.mouse.down()
+  await page.mouse.move(at.x + 12, at.y + 65, { steps: 6 })
+  const gap = () =>
+    page.evaluate(() => {
+      const path = document.querySelector('path[data-id="trip"]')!
+      const area = path.closest('svg')!.getBoundingClientRect()
+      const pill = document.querySelector('[data-pill="0trip"]')!.getBoundingClientRect()
+      const top = Number(path.getAttribute('d')!.match(/^M0,(-?[\d.]+)/)![1])
+      return Math.abs(area.top + (top / 5) * area.height - pill.top)
+    })
+  await expect.poll(gap).toBeLessThan(0.5)
+  await page.mouse.move(at.x + 12, at.y + 100, { steps: 4 })
+  await expect.poll(gap).toBeLessThan(0.5)
+  await page.mouse.up()
 })

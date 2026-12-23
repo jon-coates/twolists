@@ -1,9 +1,9 @@
 'use client'
 
-import { useId, useState, type ReactNode } from 'react'
-import { motion } from 'motion/react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { cancelFrame, frame, motion } from 'motion/react'
 import { closeGap, farGap } from '@/lib/compare'
-import { ribbon } from './ribbons'
+import { ribbon, ribbonBetween } from './ribbons'
 
 type Entry = { id: string; text: string }
 
@@ -23,6 +23,7 @@ export default function TwoLists({
   left,
   row = 'h-13 md:h-13',
   focus = null,
+  held = null,
 }: {
   entries: Entry[]
   orders: [string[], string[]]
@@ -30,6 +31,7 @@ export default function TwoLists({
   left?: ReactNode
   row?: string
   focus?: string | null // draw attention to one item
+  held?: string | null // the one being dragged
 }) {
   const uid = useId()
   const n = a.length
@@ -40,7 +42,63 @@ export default function TwoLists({
   const dim = (id: string) => (lit && lit !== id ? 'opacity-25' : '')
   const gapOf = (id: string) => Math.abs(a.indexOf(id) - b.indexOf(id))
   // The thin ones go on top, so you can follow a gap across the green
-  const drawn = [...a].sort((x, y) => gapOf(x) - gapOf(y))
+  const drawn = [...a].sort((x, y) => Number(x === held) - Number(y === held) || gapOf(x) - gapOf(y))
+
+  // The ribbons are drawn from where the pills really are on screen, after each frame's movement,
+  // so they stay joined while a row is dragged or sliding into place. React only sets their first
+  // shape.
+  const box = useRef<HTMLDivElement>(null)
+  const svg = useRef<SVGSVGElement>(null)
+  const [first] = useState(() => new Map(a.map((id) => [id, ribbon(a.indexOf(id), b.indexOf(id), n)])))
+  const follow = useRef(() => {})
+  follow.current = () => {
+    const area = svg.current?.getBoundingClientRect()
+    if (!area?.height) return
+    const side = (id: string, person: 0 | 1) => {
+      const r = box.current!.querySelector(`[data-pill="${person}${CSS.escape(id)}"]`)?.getBoundingClientRect()
+      return r && ([((r.top - area.top) / area.height) * n, ((r.bottom - area.top) / area.height) * n] as const)
+    }
+    for (const path of svg.current!.querySelectorAll<SVGPathElement>('path[data-id]')) {
+      const [from, to] = [side(path.dataset.id!, 0), side(path.dataset.id!, 1)]
+      if (from && to) path.setAttribute('d', ribbonBetween(from, to, n))
+    }
+  }
+  const places = a.join() + '/' + b.join()
+  // Runs from the moment a row is pressed, so the first movement isn't missed, until things settle
+  const tracking = useRef({ pressed: false, held: false, until: 0, stop: () => {} })
+  const track = () => {
+    const on = tracking.current
+    on.until = performance.now() + 900
+    on.stop()
+    const step = () => {
+      follow.current()
+      if (!on.pressed && !on.held && performance.now() > on.until) on.stop()
+    }
+    on.stop = () => cancelFrame(step)
+    frame.postRender(step, true)
+  }
+  const press = () => {
+    tracking.current.pressed = true
+    track()
+    const release = () => {
+      tracking.current.pressed = false
+      tracking.current.until = performance.now() + 900
+      removeEventListener('pointerup', release)
+      removeEventListener('pointercancel', release)
+    }
+    addEventListener('pointerup', release)
+    addEventListener('pointercancel', release)
+  }
+  useLayoutEffect(() => {
+    tracking.current.held = held !== null
+    track()
+  }, [places, held])
+  useEffect(() => () => tracking.current.stop(), [])
+  useEffect(() => {
+    const watch = new ResizeObserver(() => follow.current())
+    watch.observe(svg.current!)
+    return () => watch.disconnect()
+  }, [])
 
   const list = (order: string[], person: 0 | 1) => (
     <ol className="min-w-0">
@@ -56,7 +114,7 @@ export default function TwoLists({
           className={`${row} transition-opacity duration-300 ${dim(id)}`}
           style={{ paddingBlock: 'calc(var(--spacing) * 1.04)' }}
         >
-          <div className={person === 0 ? pillA : pillB}>
+          <div data-pill={`${person}${id}`} className={person === 0 ? pillA : pillB}>
             {person === 0 && <span className={pillNumber}>{i + 1}</span>}
             <span className={pillText}>{text.get(id)}</span>
             {person === 1 && <span className={pillNumber}>{i + 1}</span>}
@@ -67,13 +125,13 @@ export default function TwoLists({
   )
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_16%_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_24%_minmax(0,1fr)]">
+    <div ref={box} onPointerDownCapture={left ? press : undefined} className="grid grid-cols-[minmax(0,1fr)_16%_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_24%_minmax(0,1fr)]">
       <div className="mb-2 flex min-h-8 items-center gap-2 text-sm font-semibold text-soft">{names[0]}</div>
       <div />
       <div className="mb-2 flex min-h-8 items-center justify-end gap-2 text-right text-sm font-semibold text-soft">{names[1]}</div>
 
       {left ?? list(a, 0)}
-      <svg viewBox={`0 0 100 ${n}`} preserveAspectRatio="none" className="-mx-px h-full w-[calc(100%+2px)]" aria-hidden>
+      <svg ref={svg} viewBox={`0 0 100 ${n}`} preserveAspectRatio="none" className="-mx-px h-full w-[calc(100%+2px)] overflow-visible" aria-hidden>
         <defs>
           <linearGradient id={`${uid}near`} gradientUnits="userSpaceOnUse" x1="0" x2="100" y1="0" y2="0">
             <stop offset="0" stopColor="var(--color-a)" />
@@ -95,13 +153,11 @@ export default function TwoLists({
         </defs>
         {drawn.map((id) => {
           const gap = gapOf(id)
-          const d = ribbon(a.indexOf(id), b.indexOf(id), n)
           return (
-            <motion.path
+            <path
               key={id}
-              initial={false}
-              animate={{ d }}
-              transition={{ duration: 0.45, ease: soft }}
+              data-id={id}
+              d={first.get(id)}
               fill={`url(#${uid}${gap <= close ? 'near' : gap >= far ? 'far' : 'mid'})`}
               className={`transition-opacity duration-300 ${dim(id)}`}
             />
