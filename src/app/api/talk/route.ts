@@ -9,7 +9,7 @@ const MOST = 4
 
 const SYSTEM = `Two people, {A} and {B}, each ranked the same priorities on their own. 1 is the most important. Help them talk about where they differ.
 For each gap, in the order given, write:
-- question: one open question, at most 25 words, that helps them understand each other. Ask about this priority in particular and mention their goal only if it helps.
+- question: one open question, at most 25 words, that helps them understand each other. Ask about this priority in particular, using something concrete like who, when, how often or how much, so the question wouldn't fit any other priority. It has to make sense whichever of them ranked it higher. Mention their goal only if it helps.
 - middle: one practical thing they could try, at most 30 words, that gives something to both. Make it small and specific.
 Then write draft: a decision they could edit, 2 or 3 short sentences starting with "We’ll". Build it on what they both care about, and include one next step for the biggest gap.
 Rules:

@@ -73,15 +73,6 @@ export function compare(plan: Plan): Comparison | null {
   }
 }
 
-// Questions for the biggest gaps, rotated so the list doesn't read like a form
-const GAP_QUESTIONS = [
-  (hi: string, lo: string) => `${hi}, what’s making this feel important right now? ${lo}, what would need to change for it to matter more to you?`,
-  () => 'What would this look like day to day for each of you?',
-  (hi: string, lo: string) => `Is there a smaller version of this that ${hi} would be happy with and ${lo} would be glad to support?`,
-  () => 'Is this about the thing itself, or something underneath it?',
-]
-export const gapQuestion = (i: number, hi: string, lo: string) => GAP_QUESTIONS[i % GAP_QUESTIONS.length](hi, lo)
-
 /* ─── By area of life ──────────────────────────────────────── */
 
 export type CategoryRow = {

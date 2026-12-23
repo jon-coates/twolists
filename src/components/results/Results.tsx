@@ -3,7 +3,8 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { encodeCharacter } from '@/lib/character'
-import { byCategory, compare, gapQuestion, type Comparison, type Row } from '@/lib/compare'
+import { byCategory, compare, type Comparison, type Row } from '@/lib/compare'
+import { gapQuestion, nth } from '@/lib/questions'
 import { CATEGORIES, LIMITS, OTHER, characterOf, encodePlan, type Plan } from '@/lib/plan'
 import { SITE } from '@/lib/site'
 import type { CastHandle } from '../character/Cast'
@@ -17,7 +18,6 @@ import { useTalk, type Talk } from './useTalk'
 
 const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine']
 const inWords = (n: number) => NUMBERS[n] ?? String(n)
-const nth = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`
 
 // The results: how close you are, what you share, where you differ, and somewhere to write down what
 // you decide. `live` is a real plan, whose address holds the results; the example page isn't.
@@ -158,7 +158,7 @@ function Gaps({ c, plan, faces, talk }: { c: Comparison; plan: Plan; faces: Face
                 <Places r={r} names={plan.names} />
               </summary>
               <div className="max-w-[58ch] pb-8 text-lg leading-relaxed text-soft md:text-xl md:leading-relaxed">
-                <p>{more?.question || (r.a < r.b ? gapQuestion(i, a, b) : gapQuestion(i, b, a))}</p>
+                <p>{more?.question || gapQuestion(r.item.text, i, { name: a, place: r.a }, { name: b, place: r.b })}</p>
                 {more?.middle && (
                   <p className="animate-step mt-5 rounded-3xl bg-both-soft px-5 py-4 text-ink md:px-6">
                     <span className="block text-sm font-semibold text-soft">Something to try, from AI</span>
