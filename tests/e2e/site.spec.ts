@@ -105,20 +105,20 @@ test('writing it all in one go: checks first, and keeps the text if the AI fails
   await expect(page.getByText('Being near my sister')).toBeVisible()
 })
 
-test('describing a character changes only what you mentioned', async ({ page }) => {
-  await page.route('**/api/character', (r) => r.fulfill({ json: { parts: { coat: 3, eyes: 1 } } }))
+test('describing yourself changes only what you mentioned', async ({ page }) => {
+  await page.route('**/api/character', (r) => r.fulfill({ json: { parts: { hair: 6, glasses: 1 } } }))
   await page.goto('/plan')
   await page.getByLabel('Your name').fill('Jon')
   await page.getByLabel('Their name').fill('Alex')
   await press(page, /^Next/)
   await press(page, 'Skip this')
   const before = await page.getByRole('button', { name: 'Pink', exact: true }).getAttribute('aria-pressed')
-  await page.getByLabel('Or describe one').fill('Woolly with one eye')
-  await press(page, 'Make it with AI')
-  await expect(page.getByRole('button', { name: 'Woolly' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByLabel('Or describe yourself').fill('Curly hair and round glasses')
+  await press(page, 'Make me with AI')
+  await expect(page.getByRole('button', { name: 'Curls' })).toHaveAttribute('aria-pressed', 'true')
   expect(await page.getByRole('button', { name: 'Pink', exact: true }).getAttribute('aria-pressed')).toBe(before)
   await page.getByRole('tab', { name: 'Face' }).click()
-  await expect(page.getByRole('button', { name: 'One', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Round glasses' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('middle ground from AI goes out without names and comes back with them', async ({ page }) => {

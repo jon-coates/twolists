@@ -83,3 +83,10 @@ export const tidy = (s: string, length: number) => s.trim().replace(/\.$/, '').s
 
 // Models are fond of long dashes; this site isn't
 export const plain = (s: unknown, length: number) => (typeof s === 'string' ? s.replace(/\s*—\s*/g, ', ').replace(/'/g, '’').trim().slice(0, length) : '')
+
+// As many whole sentences as fit
+export function sentences(text: string, most: number) {
+  if (text.length <= most) return text
+  const cut = text.slice(0, most + 1)
+  return text.slice(0, Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? ')) + 1)
+}

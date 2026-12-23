@@ -81,7 +81,7 @@ export default function HowItWorks() {
           {[
             ['Turns your writing into a list', 'If you choose “All in one go”, a small language model reads what you wrote and suggests priorities in your own words. You check them before any are added.'],
             ['Suggests ideas', 'If you type your own goal, it comes up with a dozen priorities that fit. It also picks something for your character to hold. The goals we suggest have all this built in, so they don’t use it.'],
-            ['Makes your character', 'Describe a creature in a sentence and it picks the shape, coat, eyes and ears that match. You can change any of it after.'],
+            ['Makes your character', 'Describe yourself in a sentence and it picks the hair, glasses and clothes that match. You can change any of it after.'],
             ['Sorts priorities into areas of life', 'When you lock in your order, each priority you wrote yourself is put under home, family, lifestyle, security or career.'],
             ['Looks for middle ground', 'If you ask for it on the results page, it writes a question and something to try for each of your biggest gaps, and drafts a decision for you to edit.'],
           ].map(([t, d]) => (

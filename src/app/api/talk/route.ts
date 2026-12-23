@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { firstObject, open, plain, strings, write } from '@/lib/ai'
+import { firstObject, open, plain, sentences, strings, write } from '@/lib/ai'
 import { LIMITS } from '@/lib/plan'
 
 // Questions and possible middle ground for the biggest gaps, and a first draft of a decision. Only
@@ -9,9 +9,9 @@ const MOST = 4
 
 const SYSTEM = `Two people, {A} and {B}, each ranked the same priorities on their own. 1 is the most important. Help them talk about where they differ.
 For each gap, in the order given, write:
-- question: one open question, at most 25 words, that helps them understand each other. Ask about this priority in particular, using something concrete like who, when, how often or how much, so the question wouldn't fit any other priority. It has to make sense whichever of them ranked it higher. Mention their goal only if it helps.
+- question: one open question, at most 25 words, that helps them understand each other. Ask about this priority in particular, using something concrete like who, when, how often or how much, so the question wouldn't fit any other priority. If you name them, don't mix up who it matters more to. Mention their goal only if it helps.
 - middle: one practical thing they could try, at most 30 words, that gives something to both. Make it small and specific.
-Then write draft: a decision they could edit, 2 or 3 short sentences starting with "We’ll". Build it on what they both care about, and include one next step for the biggest gap.
+Then write draft: a decision they could edit, 2 short sentences starting with "We’ll", at most 35 words in all. Build it on what they both care about, and include one next step for the biggest gap.
 Rules:
 - Always write {A} and {B} for the people, exactly like that, and "they" if you need a pronoun. Never invent names, facts, dates or amounts.
 - Don't take a side, give relationship, medical, legal or financial advice, or say who is right.
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
   const user = [
     goal && `Their goal: ${goal}`,
     shared.length ? `What matters to them both:\n${shared.map((s) => `- ${s}`).join('\n')}` : 'They share no top priorities.',
-    gaps.length ? `Their gaps, biggest first:\n${gaps.map((g, i) => `${i + 1}. ${g.text}: {A} ranked it ${g.a}, {B} ranked it ${g.b}`).join('\n')}` : 'They have no big gaps, so return an empty gaps list.',
+    gaps.length ? `Their gaps, biggest first:\n${gaps.map((g, i) => `${i + 1}. ${g.text}: {A} ranked it ${g.a}, {B} ranked it ${g.b}${g.a === g.b ? '' : `, so it matters more to ${g.a < g.b ? '{A}' : '{B}'}`}`).join('\n')}` : 'They have no big gaps, so return an empty gaps list.',
   ].filter(Boolean).join('\n\n')
 
   try {
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
     const written = (Array.isArray(out.gaps) ? out.gaps : []) as { question?: unknown; middle?: unknown }[]
     return NextResponse.json({
       gaps: gaps.map((_, i) => ({ question: plain(written[i]?.question, 300), middle: plain(written[i]?.middle, 300) })),
-      draft: plain(out.draft, LIMITS.note),
+      draft: sentences(plain(out.draft, 1000), LIMITS.note),
     })
   } catch (e) {
     console.error('talk failed', String(e))

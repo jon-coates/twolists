@@ -47,16 +47,16 @@ The name, tagline and address are in `src/lib/site.ts`.
 
 ## The characters
 
-Each person is a soft creature in their own colour. They're built in code with three.js, so there are no model files. One renderer draws every scene on a page.
+Each person is a simple figure dressed in their own colour. They're built in code with three.js, so there are no model files. One renderer draws every scene on a page.
 
-- `figure.ts` builds a creature from the choices in `src/lib/character.ts`.
-- `shape.ts` has the body shapes. Faces, ears and hats ask it where the surface is, so everything fits every shape.
-- `coat.ts` has the fur, the wool and the patterns, which are shaders.
+- `figure.ts` builds a person from the choices in `src/lib/character.ts`.
+- `shape.ts` has the body shapes. Faces, hair and hats ask it where the surface is, so everything fits every shape.
+- `paint.ts` has the flat colour, its one edge of shade and the patterns on clothes, which are all one shader.
 - `poses.ts` holds the moods (ongoing: thinking, carrying, hiding their eyes) and the acts (one-off: a wave, a clap, a high five). To add one, say where the hands and face go.
 - `props.ts` has the things they hold and what floats around them.
 - `Cast.tsx` puts them on a page. A ref gives you `play`, `toss`, `burst` and `emit`.
 
-With reduced motion turned on, they hold a pose. Without WebGL, the space stays empty and everything else works.
+If a device can't keep up, they're drawn with fewer pixels, then less often. With reduced motion turned on, they hold a pose. Without WebGL, the space stays empty and everything else works.
 
 ## The AI
 

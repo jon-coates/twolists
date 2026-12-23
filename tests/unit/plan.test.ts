@@ -30,8 +30,8 @@ describe('links', () => {
     const plan = (await decodePlan(b64(old)))!
     expect(stageOf(plan)).toBe('creator')
     expect(plan.items).toHaveLength(3)
-    expect(decodeCharacter(plan.avatars[0])).toEqual(decodeCharacter('13421'))
-    expect(encodeCharacter(decodeCharacter('13421')!)).toMatch(/^m/)
+    expect(decodeCharacter(plan.avatars[0])).toMatchObject({ skin: 2, hair: 5, hairColour: 5, glasses: 2 })
+    expect(encodeCharacter(decodeCharacter('13421')!)).toMatch(/^p/)
     expect(decodeCharacter('c01100411')).not.toBeNull() // the first Two Lists characters
   })
 })
@@ -63,9 +63,14 @@ describe('characters', () => {
     }
   })
   it('refuse a code that’s out of range', () => {
-    expect(decodeCharacter('m' + 'z'.repeat(PARTS.length))).toBeNull()
+    expect(decodeCharacter('p' + 'z'.repeat(PARTS.length))).toBeNull()
     expect(decodeCharacter('m123')).toBeNull()
   })
+  it('keep what they can from the first people', () => {
+    expect(encodeCharacter(decodeCharacter('c43110521')!)).toBe('p005110330')
+    expect(decodeCharacter('c93110521')).toBeNull()
+  })
+  it('open links from when everyone was a creature', () => expect(decodeCharacter('m20320231')).toEqual(decodeCharacter('m20320231')))
   it('are the same every time for a name', () => expect(characterFromName('Sam')).toEqual(characterFromName(' sam ')))
 })
 

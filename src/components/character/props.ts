@@ -4,13 +4,14 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import type { PropName } from '@/lib/props'
+import { flat } from './paint'
 
-const mat = (color: string, roughness = 0.5) => new THREE.MeshStandardMaterial({ color, roughness })
+const mat = (color: string) => flat(color)
 const box = (w: number, h: number, d: number, r = 0.04) => new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2.1, h / 2.1, d / 2.1))
 const ball = (r: number) => new THREE.SphereGeometry(r, 22, 16)
 const rod = (r: number, l: number) => new THREE.CapsuleGeometry(r, l, 6, 14)
 
-const YELLOW = '#ffce24', BLUE = '#4aa8f5', GREEN = '#4fb457', RED = '#ee5d50', INK = '#1d1a19', PAPER = '#fffdf6', WOOD = '#b77a45'
+const YELLOW = '#ffd23f', BLUE = '#7cc4f8', GREEN = '#62bd69', RED = '#f0654f', INK = '#1d1a19', PAPER = '#fffdf6', WOOD = '#b77a45'
 
 function heart(size: number, depth = 0.3) {
   const s = new THREE.Shape()
@@ -38,8 +39,8 @@ export function buildProp(name: PropName): THREE.Group {
       add(heart(0.17), mat(RED), [0, 0, 0.055])
       break
     case 'padlock':
-      add(new THREE.TorusGeometry(0.15, 0.045, 12, 28, Math.PI), mat('#c3cbc6', 0.25), [0, 0.13, 0])
-      for (const s of [-1, 1]) add(rod(0.045, 0.08), mat('#c3cbc6', 0.25), [s * 0.15, 0.1, 0])
+      add(new THREE.TorusGeometry(0.15, 0.045, 12, 28, Math.PI), mat('#c3cbc6'), [0, 0.13, 0])
+      for (const s of [-1, 1]) add(rod(0.045, 0.08), mat('#c3cbc6'), [s * 0.15, 0.1, 0])
       add(box(0.48, 0.38, 0.2, 0.08), mat(GREEN), [0, -0.08, 0])
       add(ball(0.045), mat(INK), [0, -0.05, 0.095])
       add(rod(0.02, 0.07), mat(INK), [0, -0.12, 0.1])
@@ -51,7 +52,7 @@ export function buildProp(name: PropName): THREE.Group {
     case 'telescope': {
       const parts: [number, number, number, string][] = [[0.09, 0.26, -0.27, YELLOW], [0.12, 0.26, -0.04, INK], [0.155, 0.3, 0.22, YELLOW]]
       for (const [r, l, x, c] of parts) add(new THREE.CylinderGeometry(r, r * 0.94, l, 28), mat(c), [x, 0, 0], [0, 0, -Math.PI / 2])
-      add(new THREE.CylinderGeometry(0.125, 0.125, 0.02, 28), mat('#bfe6ff', 0.1), [0.37, 0, 0], [0, 0, -Math.PI / 2])
+      add(new THREE.CylinderGeometry(0.125, 0.125, 0.02, 28), mat('#bfe6ff'), [0.37, 0, 0], [0, 0, -Math.PI / 2])
       g.rotation.z = 0.35
       break
     }
@@ -63,7 +64,7 @@ export function buildProp(name: PropName): THREE.Group {
       add(box(0.09, 0.2, 0.09, 0.02), mat(WOOD), [0.19, 0.3, 0])
       break
     case 'teddy': {
-      const fur = mat('#c98d54', 0.85), pale = mat('#f1d3a6', 0.85), ink = mat(INK, 0.2)
+      const fur = mat('#c98d54'), pale = mat('#f1d3a6'), ink = mat(INK)
       add(ball(0.2), fur, [0, -0.15, 0])
       add(ball(0.13), pale, [0, -0.15, 0.09])
       add(ball(0.19), fur, [0, 0.16, 0.02])
@@ -98,7 +99,7 @@ export function buildProp(name: PropName): THREE.Group {
       add(heart(0.11), mat(YELLOW), [0, 0, 0.1])
       break
     case 'paw': {
-      const pad = mat('#f7efe0', 0.7), print = mat('#e07f6c', 0.8)
+      const pad = mat('#f7efe0'), print = mat('#e07f6c')
       add(new THREE.CylinderGeometry(0.34, 0.34, 0.07, 40), pad, [0, 0, 0], [Math.PI / 2, 0, 0])
       add(ball(0.13).scale(1.2, 0.95, 0.35), print, [0, -0.09, 0.05])
       for (const [x, y] of [[-0.19, 0.05], [-0.07, 0.15], [0.07, 0.15], [0.19, 0.05]]) add(ball(0.062).scale(0.85, 1.1, 0.45), print, [x, y, 0.05])
@@ -110,21 +111,21 @@ export function buildProp(name: PropName): THREE.Group {
       add(new THREE.CylinderGeometry(0.09, 0.1, 0.08, 24), mat('#e0708f'), [0, -0.01, 0.26], [Math.PI / 2, 0, 0])
       for (const s of [-1, 1]) {
         add(ball(0.018), mat(INK), [s * 0.035, 0, 0.3])
-        add(ball(0.026), mat(INK, 0.2), [s * 0.12, 0.09, 0.215])
+        add(ball(0.026), mat(INK), [s * 0.12, 0.09, 0.215])
         add(new THREE.ConeGeometry(0.065, 0.12, 16), mat('#e0708f'), [s * 0.16, 0.24, 0.06], [0, 0, s * -0.4])
         add(rod(0.05, 0.05), mat('#e0708f'), [s * 0.14, -0.24, 0.05])
       }
-      add(new THREE.CylinderGeometry(0.12, 0.12, 0.035, 32), mat('#f7c738', 0.28), [0, 0.34, 0], [Math.PI / 2, 0, 0])
+      add(new THREE.CylinderGeometry(0.12, 0.12, 0.035, 32), mat('#f7c738'), [0, 0.34, 0], [Math.PI / 2, 0, 0])
       break
     case 'ring':
-      add(new THREE.TorusGeometry(0.2, 0.045, 16, 44), mat('#f3bb2c', 0.22), [0, -0.08, 0])
-      add(new THREE.OctahedronGeometry(0.15).scale(1, 0.85, 1), new THREE.MeshStandardMaterial({ color: '#c8efff', roughness: 0.08, flatShading: true }), [0, 0.24, 0])
+      add(new THREE.TorusGeometry(0.2, 0.045, 16, 44), mat('#f3bb2c'), [0, -0.08, 0])
+      add(new THREE.OctahedronGeometry(0.15).scale(1, 0.85, 1), mat('#c8efff'), [0, 0.24, 0])
       break
     case 'roller':
-      add(new THREE.CylinderGeometry(0.11, 0.11, 0.5, 28), mat(GREEN, 0.8), [0, 0.3, 0], [0, 0, Math.PI / 2])
-      add(rod(0.018, 0.12), mat('#aeb8b1', 0.3), [0.3, 0.3, 0], [0, 0, Math.PI / 2])
-      add(rod(0.018, 0.2), mat('#aeb8b1', 0.3), [0.37, 0.19, 0])
-      add(rod(0.018, 0.32), mat('#aeb8b1', 0.3), [0.19, 0.08, 0], [0, 0, Math.PI / 2])
+      add(new THREE.CylinderGeometry(0.11, 0.11, 0.5, 28), mat(GREEN), [0, 0.3, 0], [0, 0, Math.PI / 2])
+      add(rod(0.018, 0.12), mat('#aeb8b1'), [0.3, 0.3, 0], [0, 0, Math.PI / 2])
+      add(rod(0.018, 0.2), mat('#aeb8b1'), [0.37, 0.19, 0])
+      add(rod(0.018, 0.32), mat('#aeb8b1'), [0.19, 0.08, 0], [0, 0, Math.PI / 2])
       add(rod(0.05, 0.28), mat(WOOD), [0, -0.12, 0])
       break
   }
@@ -144,9 +145,9 @@ export function buildBit(kind: Bit): THREE.Object3D {
   }
   const party = () => mat(PARTY[Math.floor(Math.random() * PARTY.length)])
   switch (kind) {
-    case 'heart': add(heart(0.26), mat(RED, 0.35)); break
+    case 'heart': add(heart(0.26), mat(RED)); break
     case 'confetti': add(Math.random() < 0.6 ? box(0.11, 0.065, 0.015, 0.005) : ball(0.04), party()); break
-    case 'sparkle': add(new THREE.OctahedronGeometry(0.09).scale(0.55, 1.2, 0.55), mat(YELLOW, 0.3)); break
+    case 'sparkle': add(new THREE.OctahedronGeometry(0.09).scale(0.55, 1.2, 0.55), mat(YELLOW)); break
     case 'z': {
       const m = mat('#7d93a3')
       add(rod(0.02, 0.13), m, 0, 0.08, Math.PI / 2)

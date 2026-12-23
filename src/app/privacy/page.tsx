@@ -31,7 +31,7 @@ export default function Privacy() {
           <ul className="space-y-4">
             <li><strong className="font-semibold text-ink">If you use “All in one go”:</strong> what you wrote, and the priorities already on your list.</li>
             <li><strong className="font-semibold text-ink">If you type your own goal:</strong> the goal, to get ideas that fit it.</li>
-            <li><strong className="font-semibold text-ink">If you describe a character for the AI to make:</strong> your description.</li>
+            <li><strong className="font-semibold text-ink">If you describe yourself to make a character:</strong> your description.</li>
             <li><strong className="font-semibold text-ink">When you lock in your order:</strong> the text of each priority you wrote yourself, to sort it into an area of life. The built-in ones aren’t sent.</li>
             <li><strong className="font-semibold text-ink">If you ask for middle ground or a draft decision:</strong> your goal, the priorities you share, and your biggest gaps with the place each of you gave them.</li>
           </ul>

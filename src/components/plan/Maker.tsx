@@ -7,14 +7,14 @@ import Cast, { type CastHandle } from '../character/Cast'
 import type { Act } from '../character/engine'
 import Portrait from '../character/Portrait'
 
-const GROUPS = ['Body', 'Face', 'Extras'] as const
+const GROUPS = ['Hair', 'Face', 'Clothes'] as const
 
 // How they show off what you've just changed
-const SHOW_OFF: Record<PartKey, Act> = { body: 'spin', coat: 'hair', pattern: 'admire', accent: 'spin', eyes: 'glasses', mouth: 'giggle', top: 'hat', wear: 'admire' }
+const SHOW_OFF: Record<PartKey, Act> = { body: 'spin', skin: 'wave', hair: 'hair', hairColour: 'hair', glasses: 'glasses', beard: 'chin', hat: 'hat', outfit: 'spin', accent: 'admire' }
 
 // Make your character. The figure turns when you drag it and reacts to each thing you change.
 export default function Maker({ value, onChange, person }: { value: Character; onChange: (c: Character) => void; person: Person }) {
-  const [group, setGroup] = useState<(typeof GROUPS)[number]>('Body')
+  const [group, setGroup] = useState<(typeof GROUPS)[number]>('Hair')
   const cast = useRef<CastHandle>(null)
   const [about, setAbout] = useState('')
   const [asking, setAsking] = useState(false)
@@ -44,7 +44,7 @@ export default function Maker({ value, onChange, person }: { value: Character; o
       if (!res.ok) throw new Error()
       const { parts } = (await res.json()) as { parts: Partial<Character> }
       if (Object.keys(parts).length) transform({ ...value, ...parts })
-      else setNote('Try mentioning its shape, fur, eyes or ears.')
+      else setNote('Try mentioning your hair, glasses or clothes.')
     } catch {
       setNote('The AI isn’t answering right now. You can still pick everything by hand.')
     } finally {
@@ -67,11 +67,11 @@ export default function Maker({ value, onChange, person }: { value: Character; o
         </button>
         <form onSubmit={describe} className="mt-6">
           <label className="block">
-            <span className="text-sm font-semibold text-soft">Or describe one</span>
-            <input value={about} onChange={(e) => setAbout(e.target.value)} maxLength={LIMITS.describe} placeholder="Fluffy, one eye, bunny ears" autoComplete="off" enterKeyHint="go" className="field mt-2 !text-base" />
+            <span className="text-sm font-semibold text-soft">Or describe yourself</span>
+            <input value={about} onChange={(e) => setAbout(e.target.value)} maxLength={LIMITS.describe} placeholder="Curly red hair, round glasses" autoComplete="off" enterKeyHint="go" className="field mt-2 !text-base" />
           </label>
           <button type="submit" disabled={asking || !about.trim()} className="mt-2 min-h-11 w-full rounded-full border-[1.5px] border-line-strong px-5 font-semibold transition-colors enabled:hover:border-ink disabled:opacity-45">
-            {asking ? 'Working on it…' : 'Make it with AI'}
+            {asking ? 'Working on it…' : 'Make me with AI'}
           </button>
           <p role="status" className="mt-2 text-sm text-soft">{note || 'Your description is sent to an AI model.'}</p>
         </form>
@@ -103,7 +103,7 @@ export default function Maker({ value, onChange, person }: { value: Character; o
                   const pick = () => {
                     if (!on) onChange({ ...value, [p.key]: i })
                     // Taking something off gets a shake of the head instead
-                    const off = i === 0 && (p.key === 'top' || p.key === 'wear')
+                    const off = i === 0 && (p.key === 'hat' || p.key === 'glasses' || p.key === 'beard')
                     cast.current?.play(0, on ? 'hop' : off ? 'hair' : SHOW_OFF[p.key])
                   }
                   if ('colours' in p)
@@ -131,7 +131,7 @@ export default function Maker({ value, onChange, person }: { value: Character; o
                         on ? `border-ink ${person === 0 ? 'bg-a-soft' : 'bg-b-soft'}` : 'border-transparent bg-well hover:border-line-strong'
                       }`}
                     >
-                      <Portrait character={{ ...value, [p.key]: i }} person={person} size={64} plain shot={p.group === 'Face' ? 'head' : 'full'} />
+                      <Portrait character={{ ...value, ...(p.key === 'hair' && { hat: 0 }), [p.key]: i }} person={person} size={64} plain shot={p.group === 'Clothes' ? 'full' : 'head'} />
                     </button>
                   )
                 })}

@@ -17,7 +17,7 @@ export const ACT_SECONDS: Record<Act, number> = {
 type Point = [number, number, number]
 export type Pose = {
   // Where each hand is, measured from the hips: out to its own side, up, and forward. The eyes are
-  // at about 1. A hand that would be inside the body is moved out to the nearest place on it.
+  // at about 1.16. A hand that would be inside the body is moved out to the nearest place on it.
   hands: [Point, Point]
   lean: number // forward
   tilt: number // to the side
@@ -39,7 +39,7 @@ const arc = (p: number) => sin(p * PI) // up and back down
 const hold = (p: number, edge = 0.18) => min(1, p / edge, (1 - p) / edge) // in, stay, out
 
 const rest = (): Pose => ({
-  hands: [[0.72, 0.2, 0.12], [0.72, 0.2, 0.12]],
+  hands: [[0.52, 0.06, 0.1], [0.52, 0.06, 0.1]],
   lean: 0, tilt: 0, head: [0, 0, 0], lift: 0, squash: 0, yaw: 0, tap: 0, paddle: 0, eyes: 1, mouth: 0, brow: 0, cover: 0, follow: 1,
 })
 
@@ -122,7 +122,7 @@ export function moodPose(mood: Mood, t: number, inner: 0 | 1, holding: boolean):
       p.follow = 0
       break
     case 'unsure':
-      both([0.92, 0.6 + sin(t * 1.8) * 0.04, 0.3])
+      both([0.66, 0.5 + sin(t * 1.8) * 0.04, 0.3])
       p.head = [0, sin(t * 1.1) * 0.12, 0.13 * toward]
       p.brow = 0.9
       p.follow = 0.5

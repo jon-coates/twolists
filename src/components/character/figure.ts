@@ -1,52 +1,63 @@
-// Builds a creature: a soft body in its person's colour, a face that slides around it, and bendy
-// arms and legs. There are no model files; every part is made here from the choices in
-// character.ts. Feet stand at y = 0, the hips are at HIP, and it faces +z.
+// Builds a person out of a few bold shapes: a bell for a body, a round head sitting on it, and thin
+// arms and legs. There are no model files; every part is made here from the choices in character.ts. Feet stand at
+// y = 0 and it faces +z. The body and head are measured from the hips.
 
 import * as THREE from 'three'
-import { ACCENT, type Character } from '@/lib/character'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { ACCENT, HAIR_COLOUR, SKIN, type Character } from '@/lib/character'
 import type { Person } from '@/lib/plan'
-import { coat, thickness, type CoatKind, type Moving } from './coat'
-import { band, dome, makeShape, skin, type Shape } from './shape'
+import { flat, type Paint } from './paint'
+import { makeShape, shell, type Shape } from './shape'
 
-export const HIP = 0.36
-export const PERSON_COLOUR = ['#ffd21f', '#43a5f5'] as const
-const LIMB = ['#ffc814', '#2b8de2'] as const
-const MYSTERY = ['#ffe08a', '#b4dafb'] as const
+export const PERSON_COLOUR = ['#ffd23f', '#7cc4f8'] as const
+const MYSTERY = ['#ffe9a6', '#c5e4fb'] as const
 const INK = '#1d1a19'
-const COATS: CoatKind[] = ['fluffy', 'velvet', 'smooth', 'wool']
 
-export type Eye = { root: THREE.Group; pupil: THREE.Object3D; upper?: THREE.Object3D; lower?: THREE.Object3D; brow?: THREE.Mesh; r: number }
+// How far the middle of the head is above the hips
+export const HEAD = 1.16
+// From the hem up to where the head sits
+const BODIES: { profile: [number, number][]; deep: number; hip: number }[] = [
+  { profile: [[0, -0.16], [0.3, -0.16], [0.4, -0.13], [0.415, -0.05], [0.39, 0.12], [0.345, 0.35], [0.295, 0.58], [0.23, 0.74], [0.12, 0.83], [0, 0.85]], deep: 0.78, hip: 0.56 },
+  { profile: [[0, -0.16], [0.22, -0.16], [0.3, -0.13], [0.315, -0.05], [0.305, 0.12], [0.29, 0.35], [0.265, 0.58], [0.215, 0.74], [0.12, 0.83], [0, 0.85]], deep: 0.8, hip: 0.74 },
+  { profile: [[0, -0.18], [0.26, -0.17], [0.42, -0.1], [0.5, 0.06], [0.5, 0.24], [0.44, 0.45], [0.35, 0.62], [0.24, 0.75], [0.12, 0.83], [0, 0.85]], deep: 0.82, hip: 0.5 },
+]
+const SKULL: [number, number][] = [[0, -0.34], [0.13, -0.322], [0.24, -0.25], [0.315, -0.12], [0.335, 0.02], [0.31, 0.15], [0.24, 0.255], [0.13, 0.32], [0, 0.34]]
+// The same on top, then straight down, for hair that hangs
+const HANGING: [number, number][] = [[0.4, -0.6], [0.385, -0.4], [0.36, -0.2], [0.337, 0], [0.31, 0.15], [0.24, 0.255], [0.13, 0.32], [0, 0.34]]
+
+export type Eye = { root: THREE.Group; brow: THREE.Mesh; browY: number }
 // Something that wobbles after the body has stopped
 export type Wobbly = { o: THREE.Group; rest: THREE.Quaternion; loose: number }
 
 export type Figure = {
   root: THREE.Group
   body: THREE.Group
+  head: THREE.Group
   shape: Shape
-  coat: number // how thick it is
-  face: { turn: THREE.Group; slide: THREE.Group; sleepy: boolean }
+  hip: number
   arms: [Limb, Limb]
   legs: [Limb, Limb]
-  hands: [THREE.Mesh, THREE.Mesh]
-  feet: [THREE.Mesh, THREE.Mesh]
+  hands: [THREE.Object3D, THREE.Object3D]
+  feet: [THREE.Object3D, THREE.Object3D]
   shoulders: [THREE.Vector3, THREE.Vector3]
   eyes: Eye[]
   smile?: THREE.Object3D
   mouth?: THREE.Group // open, for talking and being pleased
   wobbly: Wobbly[]
-  moving: Moving
 }
 
-const ball = (r: number, detail = 24) => new THREE.SphereGeometry(r, detail, Math.round(detail * 0.7))
-const pill = (r: number, length: number) => new THREE.CapsuleGeometry(r, length, 8, 18)
+const ball = (r: number, detail = 22) => new THREE.SphereGeometry(r, detail, Math.round(detail * 0.7))
+const pill = (r: number, length: number) => new THREE.CapsuleGeometry(r, length, 6, 14)
 
-/* ─── Bendy arms and legs ──────────────────────────────────── */
+/* ─── Arms and legs ────────────────────────────────────────── */
 
-const RINGS = 9
-const SIDES = 10
+const RINGS = 15
+const SIDES = 14
+const [p, q, along, u, v, n] = Array.from({ length: 6 }, () => new THREE.Vector3())
 export class Limb {
   mesh: THREE.Mesh
-  constructor(material: THREE.Material, private r: number) {
+  // Thicker at the top than the end
+  constructor(material: THREE.Material, private top: number, private end: number) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RINGS * SIDES * 3), 3))
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(RINGS * SIDES * 3), 3))
@@ -59,47 +70,71 @@ export class Limb {
     this.mesh = new THREE.Mesh(g, material)
     this.mesh.frustumCulled = false
   }
-  // From one point to another by way of a third, which it bends towards
-  set(from: THREE.Vector3, bend: THREE.Vector3, to: THREE.Vector3) {
+  // From one point to another by way of a joint, which is slightly rounded
+  set(from: THREE.Vector3, joint: THREE.Vector3, to: THREE.Vector3) {
     const pos = this.mesh.geometry.attributes.position as THREE.BufferAttribute
     const nor = this.mesh.geometry.attributes.normal as THREE.BufferAttribute
-    const p = new THREE.Vector3(), along = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), n = new THREE.Vector3()
+    const place = (t: number, into: THREE.Vector3) => {
+      const soft = 0.4 // how much of each half is in the bend
+      if (t < 0.3) return into.lerpVectors(from, joint, (t / 0.3) * (1 - soft))
+      if (t > 0.7) return into.lerpVectors(to, joint, ((1 - t) / 0.3) * (1 - soft))
+      const k = (t - 0.3) / 0.4
+      return into.copy(joint).multiplyScalar(1 - soft * ((1 - k) ** 2 + k * k)).addScaledVector(from, soft * (1 - k) ** 2).addScaledVector(to, soft * k * k)
+    }
     for (let i = 0; i < RINGS; i++) {
       const t = i / (RINGS - 1)
-      const [a, b, c] = [(1 - t) ** 2, 2 * t * (1 - t), t * t]
-      p.set(0, 0, 0).addScaledVector(from, a).addScaledVector(bend, b).addScaledVector(to, c)
-      along.set(0, 0, 0).addScaledVector(from, -2 * (1 - t)).addScaledVector(bend, 2 - 4 * t).addScaledVector(to, 2 * t).normalize()
+      place(Math.max(0, t - 0.02), q)
+      place(Math.min(1, t + 0.02), along).sub(q).normalize()
+      place(t, p)
       u.set(0, 0, 1)
-      if (Math.abs(along.z) > 0.9) u.set(1, 0, 0)
+      if (Math.abs(along.z) > 0.85) u.set(0, 1, 0)
       u.cross(along).normalize()
       v.crossVectors(along, u)
+      const r = this.top + (this.end - this.top) * t
       for (let j = 0; j < SIDES; j++) {
         const w = (j / SIDES) * Math.PI * 2
         n.set(0, 0, 0).addScaledVector(u, Math.cos(w)).addScaledVector(v, Math.sin(w))
         nor.setXYZ(i * SIDES + j, n.x, n.y, n.z)
-        pos.setXYZ(i * SIDES + j, p.x + n.x * this.r, p.y + n.y * this.r, p.z + n.z * this.r)
+        pos.setXYZ(i * SIDES + j, p.x + n.x * r, p.y + n.y * r, p.z + n.z * r)
       }
     }
     pos.needsUpdate = nor.needsUpdate = true
   }
 }
 
-/* ─── The creature ─────────────────────────────────────────── */
+const middle = new THREE.Vector3()
+const line = new THREE.Vector3()
+const way = new THREE.Vector3()
+// Where the elbow or knee goes, for two halves of the same length. It bends towards `pole`.
+function jointBetween(from: THREE.Vector3, to: THREE.Vector3, half: number, pole: THREE.Vector3) {
+  line.subVectors(to, from)
+  const d = line.length() || 0.001
+  line.divideScalar(d)
+  way.copy(pole).addScaledVector(line, -pole.dot(line)).normalize()
+  return middle.addVectors(from, to).multiplyScalar(0.5).addScaledVector(way, Math.sqrt(Math.max(0, half * half - (d * d) / 4)))
+}
+
+/* ─── The person ───────────────────────────────────────────── */
+
+const { smoothstep } = THREE.MathUtils
 
 export function buildFigure(c: Character, person: Person, mystery = false): Figure {
-  const plain = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, ...o })
   const colour = mystery ? MYSTERY[person] : PERSON_COLOUR[person]
-  const second = ACCENT[c.accent]
-  const kind: CoatKind = mystery ? 'velvet' : COATS[c.coat]
-  const shape = makeShape(mystery ? 5 : c.body)
-  const thick = thickness(kind)
-  const moving: Moving = { sway: { value: new THREE.Vector3() }, face: { value: shape.at(shape.face - 0.12, 0) } }
+  const { profile, deep, hip } = BODIES[mystery ? 0 : c.body]
+  const shape = makeShape(profile, deep)
+  const skull = makeShape(SKULL, 1)
 
-  const limbs = plain(mystery ? colour : LIMB[person], { roughness: 0.7 })
-  const accent = plain(second, { side: THREE.DoubleSide })
-  const ink = plain(INK, { roughness: 0.15 })
-  const white = plain('#ffffff', { roughness: 0.18 })
-  const bone = plain('#fff6e0', { roughness: 0.4 })
+  const second = ACCENT[c.accent]
+  const clothes = flat(colour, mystery ? {} : { pattern: c.outfit, second })
+  // A shade darker, so an arm shows in front of the body
+  const sleeves = flat(new THREE.Color(colour).multiplyScalar(mystery ? 0.93 : 0.86), { shade: false })
+  const accent = flat(second, { side: THREE.DoubleSide })
+  // Cream legs would vanish into the page
+  const below = flat(mystery ? new THREE.Color(colour).multiplyScalar(0.86) : c.accent === 5 ? '#3c3c40' : second, { shade: false })
+  const skinned = flat(mystery ? colour : SKIN[c.skin])
+  const hair = flat(HAIR_COLOUR[c.hairColour], { shade: false, side: THREE.DoubleSide })
+  const plain = (color: string, o: Paint = {}) => flat(color, { shade: false, ...o })
+  const ink = plain(INK)
 
   type At = [number, number, number] | THREE.Vector3
   const add = (parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, at: At = [0, 0, 0], o: { rotate?: [number, number, number]; scale?: [number, number, number] } = {}) => {
@@ -120,338 +155,215 @@ export function buildFigure(c: Character, person: Person, mystery = false): Figu
   }
 
   const root = new THREE.Group()
-  const body = group(root, [0, HIP, 0])
-  body.add(coat(skin(shape, kind === 'wool'), { kind, colour, second, pattern: mystery ? 0 : c.pattern, moving }))
+  const body = group(root, [0, hip, 0])
+  add(body, shell(shape), clothes)
 
-  /* Arms, legs, hands and feet */
-  const arms = [0, 1].map(() => new Limb(limbs, 0.075)) as [Limb, Limb]
-  const legs = [0, 1].map(() => new Limb(limbs, 0.09)) as [Limb, Limb]
+  const arms = [0, 1].map(() => new Limb(sleeves, 0.072, 0.056)) as [Limb, Limb]
+  const legs = [0, 1].map(() => new Limb(below, 0.056, 0.05)) as [Limb, Limb]
   arms.forEach((l) => body.add(l.mesh))
   legs.forEach((l) => root.add(l.mesh))
-  const hands = [0, 1].map(() => add(body, ball(0.135), limbs)) as Figure['hands']
-  const shoes = mystery ? limbs : accent
-  const feet = [0, 1].map(() => add(root, ball(0.19).scale(1, 0.62, 1.35), shoes)) as Figure['feet']
-  const shoulderY = Math.min(shape.face - 0.36, 0.72)
-  const shoulders = [-1, 1].map((s) => shape.at(shoulderY, s * (Math.PI / 2 - 0.22), -0.04)) as Figure['shoulders']
+  const shoulders = [-1, 1].map((s) => new THREE.Vector3(s * (shape.out(0.6) - 0.04), 0.6, 0.02)) as Figure['shoulders']
+  shoulders.forEach((at) => add(body, ball(0.072), sleeves, at))
+  const hands: Figure['hands'] = [add(body, ball(0.078), skinned), add(body, ball(0.078), skinned)]
+  const shoe = (s: number) => {
+    const g = group(root)
+    // Flat underneath
+    add(g, new THREE.SphereGeometry(0.115, 22, 10, 0, Math.PI * 2, 0, Math.PI / 2), below, [0, -0.07, 0.05], { scale: [0.88, 1, 1.5] })
+    g.rotation.y = s * 0.3
+    return g
+  }
+  const feet: Figure['feet'] = [shoe(-1), shoe(1)]
 
-  /* The face */
-  const turn = group(body)
-  const slide = group(turn)
+  /* The head, which turns where it meets the body */
+  const pivot = group(body, [0, HEAD - 0.3, 0])
+  const head = group(pivot, [0, 0.3, 0])
+  add(head, shell(skull), skinned)
   const eyes: Eye[] = []
   const wobbly: Wobbly[] = []
   let smile: THREE.Object3D | undefined
   let mouth: THREE.Group | undefined
-  const nearFace = thick * 0.3
 
   if (!mystery) {
-    const lidColour = plain(LIMB[person], { roughness: 0.75, side: THREE.DoubleSide })
-    const beady = c.eyes === 3
-    const layout: [x: number, y: number, r: number][] = c.eyes === 1 ? [[0, 0.04, 0.27]] : c.eyes === 2 ? [[-0.29, -0.03, 0.145], [0, 0.17, 0.165], [0.29, -0.03, 0.145]] : beady ? [[-0.23, 0, 0.075], [0.23, 0, 0.075]] : [[-0.195, 0, 0.19], [0.195, 0, 0.19]]
-    for (const [x, dy, r] of layout) {
-      const y = shape.face + dy
-      const angle = Math.asin(THREE.MathUtils.clamp(x / (shape.out(y, 0) + 0.02), -0.9, 0.9))
-      const eye = group(slide, shape.at(y, angle, nearFace + (beady ? 0 : -r * 0.18)))
-      eye.rotation.y = angle * 0.55
-      const pupil = group(eye)
-      let upper: THREE.Group | undefined
-      let lower: THREE.Group | undefined
-      if (beady) {
-        add(pupil, ball(r), ink)
-        add(pupil, ball(r * 0.3, 12), white, [r * 0.3, r * 0.42, r * 0.78])
-      } else {
-        add(eye, ball(r, 32), white)
-        // Painted onto the eyeball, so looking around is only a turn
-        const cap = (size: number, out: number, m: THREE.Material) => add(pupil, new THREE.SphereGeometry(r * out, 28, 10, 0, Math.PI * 2, 0, size).rotateX(Math.PI / 2), m)
-        cap(0.68, 1.012, ink)
-        add(pupil, ball(r * 0.17, 12), white, [r * 0.27, r * 0.33, r * 0.93], { scale: [1, 1, 0.5] })
-        add(pupil, ball(r * 0.08, 10), white, [-r * 0.2, -r * 0.24, r * 0.97], { scale: [1, 1, 0.5] })
-        const lid = (up: 1 | -1) => {
-          const g = group(eye)
-          const half = new THREE.SphereGeometry(r * 1.07, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2)
-          if (up === -1) half.rotateX(Math.PI)
-          add(g, half, lidColour)
-          if (up === 1) add(g, new THREE.TorusGeometry(r * 1.07, 0.013, 8, 40), ink, [0, 0, 0], { rotate: [Math.PI / 2, 0, 0] })
-          return g
-        }
-        upper = lid(1)
-        lower = lid(-1)
-      }
-      const brow = add(slide, pill(0.026, 0.13), ink, shape.at(y + r + 0.1, angle, nearFace + 0.03), { rotate: [0, angle, Math.PI / 2 - Math.sign(x) * 0.12] })
+    const eyeY = 0
+    const angle = 0.37
+    for (const s of [-1, 1]) {
+      const eye = group(head, skull.at(eyeY, s * angle, 0))
+      eye.rotation.y = s * angle
+      add(eye, ball(0.037, 18), ink, [0, 0, 0], { scale: [1, 1.2, 0.3] })
+      const at = skull.at(eyeY + 0.1, s * angle, 0.006)
+      const brow = add(head, pill(0.014, 0.07), ink, at, { rotate: [0, s * angle, Math.PI / 2 - s * 0.14] })
       brow.visible = false
-      eyes.push({ root: eye, pupil, upper, lower, brow, r })
+      eyes.push({ root: eye, brow, browY: at.y })
+      const cheek = group(head, skull.at(-0.1, s * 0.68, 0.001))
+      cheek.rotation.set(0.25, s * 0.68, 0, 'YXZ')
+      add(cheek, ball(0.052), plain('#f0654f', { transparent: true, opacity: 0.42 }), [0, 0, 0], { scale: [1.1, 0.85, 0.12] })
+      add(head, ball(0.062), skinned, skull.at(-0.03, s * Math.PI / 2, 0.012), { scale: [0.6, 1, 0.7] })
     }
-
-    const lowest = Math.min(...layout.map(([, y, r]) => y - r))
-    const mouthY = shape.face + (beady ? -0.2 : Math.min(-0.27, lowest - 0.09))
-    const front = shape.at(mouthY, 0, nearFace + 0.012)
-    const s = group(slide, front)
-    smile = s
-    add(s, new THREE.TorusGeometry(0.115, 0.02, 10, 28, Math.PI * 0.8), ink, [0, 0.07, 0], { rotate: [0, 0, Math.PI * 1.1] })
-    mouth = group(slide, front)
+    const front = skull.at(-0.13, 0, 0.004)
+    smile = group(head, front)
+    smile.rotation.x = 0.3
+    add(smile, new THREE.TorusGeometry(0.075, 0.0145, 8, 24, Math.PI * 0.7), ink, [0, 0.045, 0], { rotate: [0, 0, Math.PI * 1.15] })
+    mouth = group(head, front)
+    mouth.rotation.x = 0.3
     mouth.visible = false
-    add(mouth, ball(0.125), plain('#6b2226', { roughness: 0.6 }), [0, 0, 0], { scale: [1.1, 0.95, 0.3] })
-    add(mouth, ball(0.08), plain('#f27f7c'), [0, -0.05, 0.016], { scale: [1.05, 0.55, 0.32] })
-    const tooth = (parent: THREE.Object3D, x: number, y: number, w: number, h: number) => add(parent, pill(w, h), bone, [x, y, 0.028], { scale: [1, 1, 0.6] })
-    for (const [m, dy] of [[s, 0], [mouth, 0.1]] as const) {
-      if (c.mouth === 1) tooth(m, 0.045, -0.065 + dy, 0.032, 0.035)
-      if (c.mouth === 2) for (const x of [-0.075, 0.075]) add(m, new THREE.ConeGeometry(0.032, 0.1, 14), bone, [x, dy ? 0.06 : -0.045, 0.028], { rotate: [Math.PI, 0, 0], scale: [1, 1, 0.7] })
-      if (c.mouth === 4) for (const x of [-0.034, 0.034]) tooth(m, x, -0.075 + dy, 0.031, 0.045)
-    }
-    s.scale.setScalar(1.35)
-    if (c.mouth === 3) add(s, ball(0.066), plain('#f27f7c'), [0.035, -0.095, 0.02], { scale: [0.85, 1.15, 0.45] })
-    if (kind === 'smooth' || kind === 'velvet')
-      for (const x of [-1, 1]) add(slide, ball(0.085), plain('#f0605c', { transparent: true, opacity: 0.4, roughness: 0.9 }), shape.at(mouthY + 0.06, x * (shape.out(mouthY, 0) < 0.6 ? 0.78 : 0.62), nearFace - 0.012), { rotate: [0, x * 0.66, 0], scale: [1.2, 0.8, 0.35] })
-  }
+    add(mouth, ball(0.066), ink, [0, -0.01, 0], { scale: [1.1, 0.95, 0.2] })
+    add(mouth, ball(0.042), plain('#f0654f'), [0, -0.034, 0.007], { scale: [1.05, 0.55, 0.2] })
 
-  /* On top */
-  const furry = (parent: THREE.Object3D, g: THREE.BufferGeometry, shorter = 0.5, paint: string = colour) => {
-    const m = coat(g, { kind: kind === 'wool' ? 'velvet' : kind, colour: paint, shorter, moving })
-    parent.add(m)
-    return m
-  }
-  // Something stuck to the body that points partly up and partly the way the surface faces
-  const stick = (y: number, angle: number, upright: number, loose: number, sink = 0.03) => {
-    const g = group(body, shape.at(y, angle, -sink))
-    const way = shape.facing(y, angle).lerp(new THREE.Vector3(0, 1, 0), upright).normalize()
-    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way)
-    wobbly.push({ o: g, rest: g.quaternion.clone(), loose })
-    return g
-  }
-  const side = Math.PI / 2
-  const tip = shape.high - 0.02
-  if (!mystery) {
-    const hatted = c.wear === 4
-    switch (c.top) {
-      case 1:
-        for (const s of [-1, 1]) {
-          const ear = stick(shape.whereWide(0.38), s * side, 0.55, 0.5)
-          const cone = new THREE.LatheGeometry([[0, -0.08], [0.2, -0.08], [0.2, 0.02], [0.13, 0.2], [0.05, 0.33], [0, 0.355]].map(([x, y]) => new THREE.Vector2(x, y)), 28)
-          furry(ear, cone.scale(1, 1, 0.6), 0.45)
-          add(ear, new THREE.ConeGeometry(0.105, 0.22, 24), accent, [0, 0.12, 0.1 + thick * 0.42], { rotate: [-0.2, 0, 0], scale: [1, 1, 0.35] })
-        }
-        break
+    /* Hair. Each style is a shell over the head, down to a line that changes around it. Under a
+       hat it stops at the brim. */
+    const covered = c.hat === 1 || c.hat === 2
+    const hanging = makeShape(HANGING, 1)
+    // `x` is the angle round from the front: the forehead, down past the ears, then the back
+    const hairline = (forehead: number, ears: number, back: number, wide = 0.98) => (a: number) => {
+      const x = Math.abs(a)
+      return forehead + (ears - forehead) * smoothstep(x, wide - 0.22, wide + 0.12) + (back - ears) * smoothstep(x, 1.6, 2.2)
+    }
+    const short = hairline(0.15, 0.03, -0.17)
+    const cap = (from: (a: number) => number, grow: number, over = skull) => add(head, shell(over, { from, grow: covered ? Math.min(grow, 0.03) : grow, middle: 0 }), hair)
+    // Balls over everywhere the hair grows, for curls
+    const curls = (from: (a: number) => number, r: number, grow: number) => {
+      const all: THREE.BufferGeometry[] = []
+      for (let i = 0; i < 64; i++) {
+        const y = -0.2 + ((i + 0.5) / 64) * 0.57
+        const a = ((i * 2.39996) % (Math.PI * 2)) - Math.PI
+        if (y < from(a) + r * 0.5 || (covered && y > 0.1)) continue
+        const at = skull.at(y, a, grow)
+        all.push(ball(r * (1 + ((i * 7) % 5) * 0.05), 10).translate(at.x, at.y, at.z))
+      }
+      if (all.length) add(head, mergeGeometries(all), hair)
+      all.forEach((g) => g.dispose())
+    }
+    switch (c.hair) {
+      case 1: cap(short, 0.05); break
       case 2:
-        for (const s of [-1, 1]) {
-          const ear = stick(shape.whereWide(0.2), s * side, 0.8, 1)
-          furry(ear, pill(0.1, 0.3).translate(0, 0.2, 0), 0.4)
-          add(ear, pill(0.05, 0.24), accent, [0, 0.2, 0.082 + thick * 0.4], { scale: [1, 1, 0.5] })
-          if (s === 1) {
-            // One flops over
-            const flop = group(ear, [0, 0.38, 0])
-            flop.rotation.z = -1.95
-            furry(flop, pill(0.098, 0.2).translate(0, 0.12, 0), 0.4)
-            add(flop, pill(0.05, 0.16), accent, [0, 0.12, 0.082 + thick * 0.4], { scale: [1, 1, 0.5] })
-          } else {
-            furry(ear, pill(0.098, 0.2).translate(0, 0.42, 0), 0.4)
-            add(ear, pill(0.05, 0.16), accent, [0, 0.42, 0.082 + thick * 0.4], { scale: [1, 1, 0.5] })
-          }
-        }
+        // Swept up and across from one side
+        cap((a) => short(a) + (Math.abs(a) < 1 ? 0.05 * Math.sin(a * 1.7 - 0.4) : 0), 0.045)
+        if (!covered) add(head, ball(0.2, 28), hair, [0.03, 0.31, 0.1], { rotate: [0.25, 0, 0.3], scale: [1.6, 0.72, 1.05] })
         break
-      case 3:
-        for (const s of [-1, 1]) {
-          const ear = stick(shape.whereWide(0.4), s * side, 0.35, 0.35)
-          furry(ear, ball(0.19).scale(1, 1, 0.62).translate(0, 0.1, 0), 0.5)
-          add(ear, ball(0.11), accent, [0, 0.11, 0.1 + thick * 0.42], { scale: [1, 1, 0.4] })
-        }
-        break
-      case 4:
-        for (const s of [-1, 1]) {
-          const horn = stick(shape.whereWide(0.34), s * side, 0.45, 0.12)
-          for (let i = 0; i < 9; i++) {
-            const t = i / 8
-            add(horn, ball(0.095 * (1 - t * 0.8), 18), bone, [s * (0.13 * Math.sin(t * 2.6)), 0.02 + t * 0.32, 0], { scale: [1, 0.75, 1] })
-          }
-        }
-        break
+      case 3: cap(hairline(0.13, -0.26, -0.3, 1), 0.075, hanging); break
+      case 4: cap(hairline(0.16, -0.54, -0.58, 1.02), 0.06, hanging); break
       case 5:
-        for (const s of [-1, 1]) {
-          const stalk = stick(shape.whereWide(0.16), s * side, 0.72, 1.5)
-          const l = new Limb(limbs, 0.028)
-          l.set(new THREE.Vector3(), new THREE.Vector3(s * -0.03, 0.22, 0), new THREE.Vector3(s * 0.08, 0.4 + thick * 0.4, 0))
-          stalk.add(l.mesh)
-          add(stalk, ball(0.085), accent, [s * 0.08, 0.43 + thick * 0.4, 0])
-        }
+        cap(short, 0.04)
+        if (!covered) add(head, ball(0.175), hair, [0, 0.47, -0.04])
         break
       case 6:
-        for (let i = 0; i < 6; i++) {
-          const a = 0.62 - i * 0.31
-          const y = shape.whereWide(Math.abs(Math.sin(a)) * 0.6)
-          const spike = stick(Math.min(tip, y), a > 0 ? 0 : Math.PI, 0.15, 0.7, 0.06)
-          add(spike, new THREE.ConeGeometry(0.1, 0.36 - Math.abs(i - 2) * 0.035 + thick * 0.6, 18), accent, [0, 0.15, 0], { scale: [0.62, 1, 1] })
-        }
+        cap(short, 0.03)
+        curls(short, 0.115, 0.03)
         break
-      case 7: {
-        const sprout = stick(tip, 0, 1, 1.3)
-        const l = new Limb(limbs, 0.026)
-        l.set(new THREE.Vector3(), new THREE.Vector3(0.03, 0.12, 0), new THREE.Vector3(0, 0.27 + thick * 0.5, 0))
-        sprout.add(l.mesh)
-        for (const s of [-1, 1]) add(sprout, ball(0.13).translate(0.13, 0, 0), accent, [0, 0.26 + thick * 0.5, 0], { rotate: [0, s === 1 ? 0 : Math.PI, 0.5], scale: [1.35, 0.4, 0.8] })
+      case 7:
+        if (covered) curls(short, 0.13, 0.04)
+        else cap(hairline(0.16, -0.06, -0.24), 0.25)
         break
-      }
-      case 8: {
-        const horn = stick(shape.whereWide(0.24), 0, 0.72, 0.15)
-        for (let i = 0; i < 11; i++) {
-          const t = i / 10
-          add(horn, new THREE.TorusGeometry(0.075 * (1 - t * 0.86), 0.034 * (1 - t * 0.6), 10, 24), accent, [0, t * 0.42 + thick * 0.4, 0], { rotate: [Math.PI / 2 + 0.22, 0, 0] })
-        }
-        break
-      }
     }
 
-    /* Wearing */
-    const outside = thick * 0.75
-    switch (c.wear) {
-      case 1: {
-        // Snug, so the fur puffs out above and below
-        const y = shape.face - 0.48
-        const snug = thick * 0.3
-        body.add(new THREE.Mesh(band(shape, y - 0.1, y + 0.1, snug, 0.085), accent))
-        const tail = group(body, shape.at(y, 0.55, snug + 0.09))
-        tail.rotation.set(0.06, 0.55, 0.1)
-        add(tail, pill(0.075, 0.24), accent, [0, -0.17, 0.01], { scale: [1.15, 1, 0.45] })
-        add(tail, ball(0.09), accent, [0, 0, 0.01], { scale: [1, 1, 0.7] })
-        break
+    /* Facial hair */
+    if (c.beard === 1)
+      add(head, shell(skull, {
+        from: () => -0.33,
+        // Round under the mouth, and up to the ears
+        to: (a) => -0.175 + 0.15 * smoothstep(Math.abs(a), 0.25, 1.3),
+        grow: 0.05, middle: -0.05, around: [-1.5, 1.5],
+      }), hair)
+    if (c.beard >= 1) for (const s of [-1, 1]) add(head, ball(0.052), hair, skull.at(-0.09, s * 0.14, 0.008), { rotate: [0.1, s * 0.14, s * -0.25], scale: [1.2, 0.42, 0.42] })
+
+    /* Glasses */
+    if (c.glasses) {
+      const rim = (s: number) => skull.at(eyeY, s * 0.37, 0.035)
+      for (const s of [-1, 1]) {
+        const lens = group(head, rim(s))
+        lens.rotation.y = s * 0.26
+        if (c.glasses === 2) add(lens, ball(0.1), ink, [0, 0, 0], { scale: [1.08, 0.86, 0.2] })
+        else add(lens, new THREE.TorusGeometry(0.092, 0.0155, 10, 36), ink)
+        add(head, pill(0.013, 0.2), ink, [s * 0.3, 0.012, 0.16], { rotate: [Math.PI / 2, 0, s * 0.36] })
       }
-      case 2: {
-        const tie = group(body, shape.at(shape.face - 0.5, 0, outside + 0.05))
-        for (const s of [-1, 1]) add(tie, new THREE.ConeGeometry(0.115, 0.21, 20), accent, [s * 0.115, 0, 0], { rotate: [0, 0, s * Math.PI / 2], scale: [1, 1, 0.55] })
-        add(tie, ball(0.058), accent, [0, 0, 0.03])
-        break
+      add(head, pill(0.014, 0.04), ink, [0, 0.02, rim(1).z + 0.018], { rotate: [0, 0, Math.PI / 2] })
+    }
+
+    /* On their head */
+    if (covered) {
+      // Lower at the back
+      const edge = (a: number) => 0.12 - 0.1 * smoothstep(Math.abs(a), 1, 2.4)
+      add(head, shell(skull, { from: edge, grow: 0.075, middle: 0 }), accent)
+      // In a slightly different shade, so they show
+      const trim = plain('#ffffff')
+      trim.color.copy(accent.color).offsetHSL(0, 0, c.accent === 0 || c.accent === 4 ? 0.09 : -0.09)
+      if (c.hat === 1) {
+        add(head, shell(skull, { from: (a) => edge(a) - 0.03, to: (a) => edge(a) + 0.1, grow: 0.1, middle: 0.06 }), trim)
+        add(head, ball(0.1), trim, [0, 0.47, 0])
+      } else add(head, ball(0.24, 28), trim, [0, 0.14, 0.4], { rotate: [0.12, 0, 0], scale: [1.1, 0.085, 1] })
+    }
+    if (c.hat === 3) {
+      const puffed = [0, 0.05, 0.07, 0.075, 0.06, 0.04, 0.13, 0.25][c.hair]
+      const flower = group(head, skull.at(0.17, 0.95, puffed))
+      flower.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.sin(0.95), 0.45, Math.cos(0.95)).normalize())
+      wobbly.push({ o: flower, rest: flower.quaternion.clone(), loose: 0.4 })
+      const petals = plain(second)
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2
+        add(flower, ball(0.062, 14), petals, [Math.cos(a) * 0.08, 0.02, Math.sin(a) * 0.08], { scale: [1, 0.45, 1] })
       }
-      case 3: {
-        const frame = plain(c.accent === 0 ? INK : second, { roughness: 0.25 })
-        eyes.forEach((e) => add(e.root, new THREE.TorusGeometry(Math.max(0.13, e.r + 0.045), 0.026, 12, 40), frame, [0, 0, e.r * 0.62]))
-        for (let i = 1; i < eyes.length; i++) {
-          const [a, b] = [eyes[i - 1], eyes[i]]
-          const [p, q] = [a.root.position, b.root.position]
-          const apart = Math.hypot(q.x - p.x, q.y - p.y) - Math.max(0.13, a.r + 0.045) - Math.max(0.13, b.r + 0.045)
-          if (apart > 0) add(slide, pill(0.02, apart), frame, [(p.x + q.x) / 2, (p.y + q.y) / 2 + 0.02, (p.z + q.z) / 2 + a.r * 0.7], { rotate: [0, 0, Math.PI / 2 + Math.atan2(q.y - p.y, q.x - p.x)] })
-        }
-        break
-      }
-      case 4: {
-        const brim = Math.min(shape.face + (c.eyes === 2 || c.eyes === 1 ? 0.4 : 0.34), shape.whereWide(shape.wide * 0.78))
-        const top = shape.high + 0.14 + outside
-        const wool = accent.clone()
-        wool.roughness = 0.9
-        body.add(new THREE.Mesh(dome(shape, brim, top, outside + 0.05), wool))
-        const cuff = new THREE.CatmullRomCurve3(Array.from({ length: 32 }, (_, i) => {
-          const a = (i / 32) * Math.PI * 2
-          return shape.at(brim, a, outside + 0.06)
-        }), true)
-        add(body, new THREE.TubeGeometry(cuff, 96, 0.075, 12, true), wool, [0, 0.03, 0])
-        add(body, ball(0.13), c.accent === 0 ? limbs : white, [shape.bend(shape.high) * 0.6, top + 0.05, 0])
-        break
-      }
-      case 5: {
-        const gold = plain('#f7bd2b', { roughness: 0.22, metalness: 0.35, side: THREE.DoubleSide })
-        const crown = stick(tip, 0, 1, 0.1, 0)
-        crown.rotation.z = -0.12
-        const base = Math.min(0, shape.whereWide(0.2) - tip) + thick * 0.45
-        add(crown, new THREE.CylinderGeometry(0.25, 0.22, 0.15, 36, 1, true), gold, [0, base + 0.09, 0])
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2
-          add(crown, new THREE.ConeGeometry(0.075, 0.15, 14), gold, [Math.sin(a) * 0.245, base + 0.22, Math.cos(a) * 0.245], { rotate: [0, a, 0], scale: [1.3, 1, 0.5] })
-          add(crown, ball(0.034, 12), accent, [Math.sin(a) * 0.25, base + 0.31, Math.cos(a) * 0.25])
-        }
-        break
-      }
-      case 6: {
-        const r = shape.out(shape.face, side) + outside + 0.03
-        const over = shape.high - shape.face + outside + 0.05
-        const arch = new THREE.CatmullRomCurve3(Array.from({ length: 25 }, (_, i) => {
-          const t = (i / 24) * Math.PI
-          return new THREE.Vector3(Math.cos(t) * r, shape.face + Math.sin(t) ** 0.8 * over, 0)
-        }))
-        add(body, new THREE.TubeGeometry(arch, 48, 0.045, 12), accent)
-        for (const s of [-1, 1]) {
-          add(body, ball(0.2), accent, [s * (r + 0.02), shape.face, 0], { scale: [0.55, 1, 1] })
-          add(body, ball(0.14), ink, [s * (r + 0.075), shape.face, 0], { scale: [0.42, 1, 1] })
-        }
-        break
-      }
-      case 7: {
-        const flower = stick(shape.whereWide(hatted ? 0.3 : 0.4), 0.95, 0.1, 0.4, -outside * 0.7)
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2
-          add(flower, ball(0.09), accent, [Math.cos(a) * 0.12, 0.05, Math.sin(a) * 0.12], { scale: [1, 0.45, 1] })
-        }
-        add(flower, ball(0.075), plain('#ffb400'), [0, 0.08, 0], { scale: [1, 0.6, 1] })
-        break
-      }
+      add(flower, ball(0.05, 14), plain('#ffb400'), [0, 0.045, 0], { scale: [1, 0.6, 1] })
     }
   }
 
-  const f: Figure = { root, body, shape, coat: thick, face: { turn, slide, sleepy: !mystery && c.eyes === 4 }, arms, legs, hands, feet, shoulders, eyes, smile, mouth, wobbly, moving }
-  placeHand(f, 0, new THREE.Vector3(-0.3, 0.2, 0.1))
-  placeHand(f, 1, new THREE.Vector3(0.3, 0.2, 0.1))
-  placeFoot(f, 0, 0, 0)
-  placeFoot(f, 1, 0, 0)
-  for (const e of eyes) setEye(e, f.face.sleepy ? 0.55 : 1, 0, 0, 0)
+  const f: Figure = { root, body, head: pivot, shape, hip, arms, legs, hands, feet, shoulders, eyes, smile, mouth, wobbly }
+  for (const i of [0, 1] as const) {
+    placeHand(f, i, new THREE.Vector3((i === 0 ? -1 : 1) * REST[0], REST[1], REST[2]))
+    placeFoot(f, i, 0, 0)
+  }
   return f
 }
 
 /* ─── Moving the parts ─────────────────────────────────────── */
 
-const bend = new THREE.Vector3()
-const hip = new THREE.Vector3()
+export const REST: [number, number, number] = [0.52, 0.06, 0.1]
+const ARM = 0.36 // from shoulder to elbow, and elbow to wrist
+const hipAt = new THREE.Vector3()
+const ankle = new THREE.Vector3()
+const pole = new THREE.Vector3()
 
-// Puts a hand somewhere, measured from the hips. If that's inside the body, it goes to the nearest
-// place outside, so every pose works on every shape.
-export function placeHand(f: Figure, i: 0 | 1, to: THREE.Vector3, further = 0) {
+// Puts a hand somewhere, measured from the hips, as far as the arm reaches. If that's inside the
+// body or head, it goes to the nearest place outside, so every pose works on everyone.
+export function placeHand(f: Figure, i: 0 | 1, to: THREE.Vector3) {
   const { shape } = f
   const s = i === 0 ? -1 : 1
-  const middle = shape.bend(to.y)
-  const angle = Math.atan2(to.x - middle, to.z)
-  const least = shape.out(to.y, angle)
-  if (least > 0) {
-    const clear = least + 0.11 + f.coat * 0.45 + further
-    const now = Math.hypot(to.x - middle, to.z)
-    if (now < clear) {
-      to.x = middle + Math.sin(angle) * clear
-      to.z = Math.cos(angle) * clear
-    }
-  }
   const from = f.shoulders[i]
-  const slack = Math.sqrt(Math.max(0, 0.78 ** 2 - from.distanceToSquared(to))) * 0.42
-  bend.addVectors(from, to).multiplyScalar(0.5)
-  bend.x += s * (slack * 0.9 + 0.1)
-  bend.y -= slack * 0.55
-  f.arms[i].set(from, bend, to)
+  line.subVectors(to, from)
+  if (line.length() > ARM * 1.98) to.copy(from).addScaledVector(line.normalize(), ARM * 1.98)
+  if (to.y < 0.76) {
+    const least = shape.out(to.y) + 0.085
+    const now = Math.hypot(to.x, to.z / shape.deep)
+    if (now < least) {
+      to.x *= least / (now || 1)
+      to.z *= least / (now || 1)
+    }
+  } else {
+    line.set(to.x, to.y - HEAD, to.z)
+    if (line.length() < 0.41) to.copy(line.normalize().multiplyScalar(0.41)).setY(line.y * 0.41 + HEAD)
+  }
+  pole.set(s * 0.75, -0.8, -0.45)
+  f.arms[i].set(from, jointBetween(from, to, ARM, pole), to)
   f.hands[i].position.copy(to)
 }
 
-// Feet stay where they are while the body bounces above them
-export function placeFoot(f: Figure, i: 0 | 1, lift: number, forward: number, out = 0) {
+// Feet stay where they are while the body bounces above them, and the knees take it up
+export function placeFoot(f: Figure, i: 0 | 1, lift: number, forward: number) {
   const s = i === 0 ? -1 : 1
-  const spread = f.shape.wide * 0.42
+  const wide = f.shape.wide * 0.4
   const foot = f.feet[i]
-  foot.position.set(s * (spread + 0.03 + out), 0.115 + lift, 0.06 + forward)
-  foot.rotation.set(lift * -0.9, s * 0.2, 0)
-  hip.set(s * spread * 0.9, 0.12, 0).applyEuler(f.body.rotation).multiply(f.body.scale).add(f.body.position)
-  bend.addVectors(hip, foot.position).multiplyScalar(0.5)
-  bend.z += 0.06
-  bend.x += s * 0.05
-  f.legs[i].set(hip, bend, foot.position)
+  foot.position.set(s * (wide + 0.02), 0.07 + lift, forward)
+  foot.rotation.x = Math.min(0.7, lift * 1.6)
+  hipAt.set(s * wide, -0.08, 0).applyEuler(f.body.rotation).multiply(f.body.scale).add(f.body.position)
+  ankle.copy(foot.position)
+  ankle.y += 0.03
+  pole.set(s * 0.12, 0, 1)
+  f.legs[i].set(hipAt, jointBetween(hipAt, ankle, (f.hip - 0.17) / 2, pole), ankle)
 }
 
-// `open` is 0 shut to 1, more is wide; `pleased` lifts the lower lid
-export function setEye(e: Eye, open: number, pleased: number, x: number, y: number) {
-  if (!e.upper || !e.lower) {
-    // Beady ones have no lids, so they squash
-    e.root.scale.set(1 + (1 - Math.min(1, open)) * 0.25, Math.max(0.16, Math.min(1.25, open)), 1)
-    e.pupil.rotation.set(y * 0.3, x * 0.3, 0)
-    return
-  }
-  e.pupil.rotation.set(y * 0.52, x * 0.62, 0)
-  const big = Math.max(1, open)
-  e.root.scale.setScalar(1 + (big - 1) * 0.35)
-  // The angle above the middle of the eye that each lid comes to
-  const shut = 1 - Math.min(1, open)
-  const top = THREE.MathUtils.lerp(0.98, -0.32, shut) + (big - 1) * 1.2
-  const bottom = THREE.MathUtils.lerp(-1.2, pleased > 0.5 ? 0.22 : -0.36, pleased > 0.5 ? Math.max(shut, pleased) : shut)
-  e.upper.rotation.x = -(pleased > 0.5 ? Math.max(top, bottom + 0.05) : top)
-  e.lower.rotation.x = -bottom
+// `open` is 0 shut to 1, more is wide. Shut eyes squash to a line.
+export function setEye(e: Eye, open: number, brow: number) {
+  e.root.scale.set(1 + (1 - Math.min(1, open)) * 0.4, Math.max(0.15, Math.min(1.25, open)), 1)
+  e.brow.position.y = e.browY + brow * 0.022 + (open > 1.05 ? 0.012 : 0)
 }
 
 export function disposeFigure(f: Figure) {
@@ -459,6 +371,5 @@ export function disposeFigure(f: Figure) {
     if (!(o instanceof THREE.Mesh)) return
     o.geometry.dispose()
     ;(o.material as THREE.Material).dispose()
-    if (o instanceof THREE.InstancedMesh) o.dispose()
   })
 }

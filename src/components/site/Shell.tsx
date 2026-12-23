@@ -18,7 +18,8 @@ export default function Shell({ children, start = '/plan' }: { children: ReactNo
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-button focus:px-5 focus:py-3 focus:text-button-ink">
         Skip to the content
       </a>
-      <header className="wrap flex h-20 items-center justify-between gap-6 md:h-24">
+      <header className="topbar sticky top-0 z-40 border-b border-line bg-page">
+        <div className="wrap flex h-18 items-center justify-between gap-6 md:h-20">
         <Link href="/" aria-label="Two Lists, home" className="rounded-lg">
           <Logo />
         </Link>
@@ -28,6 +29,7 @@ export default function Shell({ children, start = '/plan' }: { children: ReactNo
           ))}
           <ButtonLink href={start} className="!min-h-11 !px-5 !py-2 !text-[0.9688rem]">Start</ButtonLink>
         </nav>
+        </div>
       </header>
       <main id="main">{children}</main>
       <footer className="mt-28 border-t border-line md:mt-40">

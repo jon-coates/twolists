@@ -2,11 +2,10 @@
 // when a page shows a character (see Cast.tsx and Portrait.tsx), so three.js never holds up a page.
 
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { encodeCharacter, type Character } from '@/lib/character'
 import type { Person } from '@/lib/plan'
 import type { PropName } from '@/lib/props'
-import { HIP, buildFigure, disposeFigure, placeFoot, placeHand, setEye, type Figure } from './figure'
+import { HEAD, REST, buildFigure, disposeFigure, placeFoot, placeHand, setEye, type Figure } from './figure'
 import { ACT_SECONDS, applyAct, moodPose, type Act, type Mood, type Pose } from './poses'
 import { buildBit, buildProp, disposeTree, type Bit } from './props'
 
@@ -26,21 +25,22 @@ const key = (a: ActorState) => (a.mystery ? `?${a.person}` : `${a.person}${encod
 
 // Every scene on a page is drawn by one renderer and copied to its own canvas, because browsers
 // only allow a handful of WebGL canvases at a time
-let studio: { renderer: THREE.WebGLRenderer; room: THREE.Texture } | null = null
-function getStudio() {
-  if (studio) return studio
-  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
-  renderer.toneMapping = THREE.NeutralToneMapping
-  renderer.toneMappingExposure = 1.05
+let renderer: THREE.WebGLRenderer | null = null
+function getRenderer() {
+  if (renderer) return renderer
+  renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' })
   renderer.setScissorTest(true)
-  const pmrem = new THREE.PMREMGenerator(renderer)
-  const room = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-  pmrem.dispose()
-  return (studio = { renderer, room })
+  return renderer
+}
+
+// Fails straight away where there is no WebGL, so the page can carry on without characters
+function makeScene() {
+  getRenderer()
+  return new THREE.Scene()
 }
 
 function render(scene: THREE.Scene, camera: THREE.Camera, to: CanvasRenderingContext2D) {
-  const { renderer } = getStudio()
+  const renderer = getRenderer()
   const { width: w, height: h } = to.canvas
   const from = renderer.domElement
   if (from.width < w || from.height < h) renderer.setSize(Math.max(from.width, w), Math.max(from.height, h), false)
@@ -51,36 +51,19 @@ function render(scene: THREE.Scene, camera: THREE.Camera, to: CanvasRenderingCon
   to.drawImage(from, 0, from.height - h, w, h, 0, 0, w, h)
 }
 
-function makeScene() {
-  const scene = new THREE.Scene()
-  scene.environment = getStudio().room
-  scene.environmentIntensity = 0.55
-  scene.add(new THREE.HemisphereLight('#ffffff', '#dfe9dc', 1.1))
-  const light = new THREE.DirectionalLight('#fff6e6', 2.1)
-  light.position.set(-3, 5, 6)
-  scene.add(light)
-  const rim = new THREE.DirectionalLight('#dbeeff', 0.9)
-  rim.position.set(4, 3, -4)
-  scene.add(rim)
-  return scene
-}
-
-// The soft patch of shade under someone's feet
+// The patch of shade under someone's feet
 let shade: THREE.Texture | null = null
 function shadow() {
   if (!shade) {
     const c = document.createElement('canvas')
     c.width = c.height = 128
     const g = c.getContext('2d')!
-    const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
-    grad.addColorStop(0, 'rgba(19,39,29,0.42)')
-    grad.addColorStop(0.55, 'rgba(19,39,29,0.2)')
-    grad.addColorStop(1, 'rgba(19,39,29,0)')
-    g.fillStyle = grad
-    g.fillRect(0, 0, 128, 128)
+    g.fillStyle = 'rgba(19,39,29,0.13)'
+    g.arc(64, 64, 63, 0, Math.PI * 2)
+    g.fill()
     shade = new THREE.CanvasTexture(c)
   }
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.15), new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false }))
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.75), new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false }))
   m.rotation.x = -Math.PI / 2
   m.position.y = 0.01
   return m
@@ -115,15 +98,14 @@ class Actor {
   private yaw = 0
   private act: { name: Act; at: number } | null = null
   private next: Act[] = []
-  private hands = [new THREE.Vector3(0.72, 0.2, 0.12), new THREE.Vector3(0.72, 0.2, 0.12)]
-  private now = { lean: 0, eyes: 1, pleased: 0, mouth: 0, brow: 0, cover: 0, turn: 0, nod: 0, lookX: 0, lookY: 0 }
+  private hands = [new THREE.Vector3(...REST), new THREE.Vector3(...REST)]
+  private now = { lean: 0, eyes: 1, mouth: 0, brow: 0, cover: 0, turn: 0, nod: 0, roll: 0 }
   private squash = new Spring(0, 260, 15)
   private tilt = new Spring(0, 90, 11)
   private flop = new Spring(0, 130, 7)
   private nodding = new Spring(0, 130, 7)
   private lift = 0
   private speed = 0
-  private lastYaw = 0
   private nextBlink = 1 + Math.random() * 3
   private nextFidget = 4 + Math.random() * 6
   private nextZ = 0.5
@@ -167,10 +149,10 @@ class Actor {
     }
     if (!name) return
     const model = buildProp(name)
-    const { shape, coat } = this.figure
+    const { shape } = this.figure
     const side = this.inner === 1 ? -1 : 1
-    if (name === 'umbrella') model.position.set(side * (shape.wide + coat + 0.24), 0.36, 0.34)
-    else model.position.set(0, 0.36, shape.out(0.36, 0) + coat * 0.5 + 0.22)
+    if (name === 'umbrella') model.position.set(side * (shape.wide + 0.2), 0.36, 0.3)
+    else model.position.set(0, 0.32, shape.out(0.32) * shape.deep + 0.2)
     this.figure.body.add(model)
     this.prop = { name, model, size: 0 }
   }
@@ -180,7 +162,7 @@ class Actor {
     this.place = x
   }
   get halfWidth() {
-    return this.figure.shape.wide + this.figure.coat * 0.6 + 0.1
+    return this.figure.shape.wide + 0.16
   }
 
   play(...acts: Act[]) {
@@ -191,7 +173,7 @@ class Actor {
 
   // `perUnit` turns pixels into the scene's units; `look` is where the pointer is, -1 to 1
   update(clock: number, dt: number, perUnit: number, look: { x: number; y: number }, still: boolean, spin: number) {
-    const { root, body, face, eyes, smile, mouth, shape, wobbly, moving } = this.figure
+    const { root, body, head, eyes, smile, mouth, shape, wobbly, hip } = this.figure
     const s = this.state
     const mood = s.mood ?? 'idle'
     const t = still ? 0.6 : clock + this.phase
@@ -231,8 +213,8 @@ class Actor {
 
     if (s.prop === 'umbrella' && mood === 'idle' && !this.act) {
       // Too tall for the middle, so it's held out to one side
-      pose.hands[1 - this.inner] = [shape.wide + this.figure.coat + 0.22, 0.4, 0.36]
-      pose.hands[this.inner] = [0.72, 0.2, 0.12]
+      pose.hands[1 - this.inner] = [shape.wide + 0.18, 0.4, 0.32]
+      pose.hands[this.inner] = [...REST]
     }
 
     const facing = (s.face ?? 0) + (Math.abs(speed) > 0.08 ? Math.sign(speed) * 0.75 * walking : 0)
@@ -244,15 +226,13 @@ class Actor {
     const f = still ? 0 : pose.follow
     const lookX = THREE.MathUtils.clamp(look.x * 1.5, -1, 1)
     const lookY = THREE.MathUtils.clamp(look.y * 1.5, -1, 1)
-    n.lean = ease(n.lean, pose.lean + pose.head[0] * 0.32, 8)
+    n.lean = ease(n.lean, pose.lean + pose.head[0] * 0.08, 8)
     n.eyes = ease(n.eyes, pose.eyes, 20)
     n.mouth = ease(n.mouth, pose.mouth, 18)
     n.brow = ease(n.brow, pose.brow, 12)
     n.turn = ease(n.turn, pose.head[1] + lookX * 0.28 * f, 9)
     n.nod = ease(n.nod, pose.head[0] + lookY * 0.16 * f, 11)
-    // The eyes get there before the head does
-    n.lookX = ease(n.lookX, lookX * f - this.yaw * 0.5 * (1 - f) + pose.head[1] * 0.9, 16)
-    n.lookY = ease(n.lookY, lookY * f + pose.head[0] * 1.6, 16)
+    n.roll = ease(n.roll, pose.head[2], 9)
 
     // Up in the air, and a squash on landing
     const lift = Math.max(0, pose.lift) + Math.abs(Math.sin(this.stride)) * 0.09 * walking
@@ -261,26 +241,19 @@ class Actor {
       if (this.lift > 0.03 && lift <= 0.03) this.squash.v += 1.7
       const push = (speed - this.speed) / Math.max(dt, 0.008)
       this.squash.step(pose.squash - THREE.MathUtils.clamp(rising * 0.02, -0.05, 0.05), dt)
-      this.tilt.step(pose.tilt + pose.head[2] * 0.75 - THREE.MathUtils.clamp(speed * 0.07 + push * 0.004, -0.22, 0.22), dt)
-      const turning = (yaw - this.lastYaw) / dt
+      this.tilt.step(pose.tilt * 0.7 - THREE.MathUtils.clamp(speed * 0.07 + push * 0.004, -0.22, 0.22), dt)
       this.flop.step(THREE.MathUtils.clamp(speed * 0.22 + this.tilt.v * 0.18, -0.6, 0.6), dt)
       this.nodding.step(THREE.MathUtils.clamp(-rising * 0.16, -0.5, 0.5), dt)
-      moving.sway.value.set(
-        damp(moving.sway.value.x, THREE.MathUtils.clamp(-speed * 0.4 - turning * 0.06, -0.9, 0.9), 9, dt),
-        damp(moving.sway.value.y, THREE.MathUtils.clamp(-rising * 0.35, -0.9, 0.9), 9, dt),
-        0,
-      )
     } else if (still) {
       this.squash.x = pose.squash
-      this.tilt.x = pose.tilt + pose.head[2] * 0.75
+      this.tilt.x = pose.tilt * 0.7
     }
     this.lift = lift
     this.speed = speed
-    this.lastYaw = yaw
 
     const breath = still ? 0 : Math.sin(t * 2) * 0.011
-    const tall = 1 - this.squash.x * 1.5 + breath
-    body.position.y = HIP + lift
+    const tall = 1 - this.squash.x * 0.35 + breath
+    body.position.y = hip + lift - THREE.MathUtils.clamp(this.squash.x * 1.3, -0.03, 0.3)
     body.scale.set(1 / Math.sqrt(tall), tall, 1 / Math.sqrt(tall))
     body.rotation.set(n.lean, n.turn * 0.28, this.tilt.x)
     this.shadow.scale.setScalar((0.75 + shape.wide * 0.55) * (1 - Math.min(0.4, lift * 0.8)))
@@ -291,22 +264,24 @@ class Actor {
 
     // Feet stay on the floor while the body bounces, until it's too high for them to reach
     const step = Math.sin(this.stride)
-    const off = Math.max(0, lift - 0.09)
+    const off = Math.max(0, lift - 0.02)
     const kick = pose.paddle * Math.sin(t * 24) * 0.12 * Math.min(1, off * 8)
-    placeFoot(this.figure, 0, off + Math.max(0, Math.cos(this.stride)) * 0.1 * walking, step * 0.26 * walking + kick)
-    placeFoot(this.figure, 1, off + Math.max(0, -Math.cos(this.stride)) * 0.1 * walking + pose.tap * 0.09, -step * 0.26 * walking - kick)
+    placeFoot(this.figure, 0, off + Math.max(0, Math.cos(this.stride)) * 0.1 * walking, step * 0.2 * walking + kick)
+    placeFoot(this.figure, 1, off + Math.max(0, -Math.cos(this.stride)) * 0.1 * walking + pose.tap * 0.09, -step * 0.2 * walking - kick)
 
-    // Hands get bigger to cover their eyes, and meet in the middle over a single one
+    // Hands get bigger to cover their eyes
     n.cover = ease(n.cover, pose.cover, 12)
-    const oneEye = eyes.length === 1
     ;([0, 1] as const).forEach((i) => {
       const side = i === 0 ? -1 : 1
       const [x, y, z] = pose.hands[i]
-      aim.set(pose.cover ? (oneEye ? x * 0.55 : x) : x, pose.cover ? y + shape.face - 1 + (eyes.length === 3 ? 0.03 : 0) : y, z + pose.cover * 0.12 + (s.prop || this.act ? 0 : step * walking * side * 0.3))
+      if (pose.cover) aim.set(0.13, HEAD + 0.005, 0.44)
+      // The same height off the ground whoever they are, so the two hands meet
+      else if (this.act?.name === 'highfive' && i === this.inner) aim.set(x, y + 0.6 - hip, z)
+      else aim.set(x, y, z + (s.prop || this.act ? 0 : step * walking * side * 0.22))
       if (still) this.hands[i].copy(aim)
       else this.hands[i].lerp(aim, 1 - Math.exp(-13 * dt))
-      placeHand(this.figure, i, reach.copy(this.hands[i]).setX(side * this.hands[i].x), n.cover * 0.15)
-      this.figure.hands[i].scale.setScalar(1 + n.cover * 0.75)
+      placeHand(this.figure, i, reach.copy(this.hands[i]).setX(side * this.hands[i].x))
+      this.figure.hands[i].scale.setScalar(1 + n.cover * 0.35)
     })
 
     if (this.prop) {
@@ -314,33 +289,19 @@ class Actor {
       p.size = still ? 1 : Math.min(1, p.size + dt * 2.6)
       const pop = p.size < 1 ? 1 + 2.7 * (p.size - 1) ** 3 + 1.7 * (p.size - 1) ** 2 : 1
       p.model.scale.setScalar(Math.max(0.001, pop))
-      p.model.position.y = 0.36 + Math.sin(t * 2) * (still ? 0 : 0.012)
+      p.model.position.y = (p.name === 'umbrella' ? 0.36 : 0.32) + Math.sin(t * 2) * (still ? 0 : 0.012)
     }
 
-    // The face slides over the body, which is how they turn and nod
-    const drop = THREE.MathUtils.clamp(-n.nod * 0.34, -0.16, 0.12)
-    face.turn.rotation.y = n.turn * 0.72
-    face.slide.position.set(0, drop, shape.out(shape.face + drop, n.turn * 0.72) - shape.out(shape.face, 0))
-    moving.face.value.copy(shape.at(shape.face - 0.12 + drop, n.turn * 0.72))
+    head.rotation.set(n.nod * 0.85, n.turn * 0.65, n.roll * 1.1 - this.tilt.x * 0.4)
 
     this.nextBlink -= dt
     if (this.nextBlink < -0.13) this.nextBlink = 2 + Math.random() * 3.5
-    const awake = face.sleepy ? 0.55 : 1
-    const open = !still && this.nextBlink < 0 ? 0 : n.eyes * awake
-    // Closed happily curves up; asleep or blinking curves down
-    n.pleased = ease(n.pleased, pose.eyes < 0.35 && mood !== 'sleep' ? 1 : 0, 20)
-    for (const e of eyes) {
-      setEye(e, open, n.pleased, n.lookX, n.lookY)
-      if (e.brow) {
-        const up = n.brow * 0.05 + (n.eyes > 1 ? 0.03 : 0)
-        e.brow.position.y = e.root.position.y + e.r + 0.09 + up
-        e.brow.visible = n.brow > 0.25
-      }
-    }
+    const open = !still && this.nextBlink < 0 ? 0 : n.eyes
+    for (const e of eyes) setEye(e, open, n.brow)
     if (smile && mouth) {
       mouth.visible = n.mouth > 0.14
       smile.visible = !mouth.visible
-      mouth.scale.set(0.85 + n.mouth * 0.65, 0.4 + n.mouth * 1.25, 1.2)
+      mouth.scale.set(0.8 + n.mouth * 0.5, 0.4 + n.mouth * 1.05, 1.2)
     }
   }
 
@@ -359,6 +320,7 @@ type Flight = { o: THREE.Object3D; from: Actor; to: Actor; at: number; done: () 
 
 // Lowered if a device can't keep up
 let sharpest = 2
+let resting = false
 
 /* ─── A stage of people ────────────────────────────────────── */
 
@@ -370,9 +332,10 @@ export class Stage {
   private air: Floating[] = []
   private flights: Flight[] = []
   private frame = 0
+  private rest: ReturnType<typeof setTimeout> | undefined
   private last = 0
   private drawnAt = 2
-  private slow = { frames: -40, time: 0 } // the first few are always slow
+  private slow = { frames: -8, time: 0 } // the first few are always slow
   private running = false
   private perUnit = 100
   private look = { x: 0, y: 0 }
@@ -423,7 +386,7 @@ export class Stage {
     if (Math.abs(this.spin) > 0.15) return // that was a drag to turn them
     const r = this.canvas.getBoundingClientRect()
     const x = (e.clientX - r.left - r.width / 2) / this.perUnit
-    const near = this.actors.find((a) => Math.abs((a.x ?? 0) - x) < 0.85)
+    const near = this.actors.find((a) => Math.abs((a.x ?? 0) - x) < 0.6)
     if (!near) return
     const act = (['giggle', 'wave', 'spin', 'kiss', 'hop', 'hair', 'stretch'] as const)[Math.floor(Math.random() * 7)]
     near.play(act)
@@ -506,7 +469,7 @@ export class Stage {
     if (this.still || this.air.length > 90) return
     const o = buildBit(kind)
     const side = a.inner === 0 ? 1 : -1
-    o.position.set((a.x ?? 0) + (kind === 'heart' ? 0 : side * 0.6), kind === 'heart' ? 1.6 : 1.95, 1.2)
+    o.position.set((a.x ?? 0) + (kind === 'heart' ? 0 : side * 0.6), kind === 'heart' ? 2 : 2.25, 1.2)
     this.float(o, new THREE.Vector3((kind === 'heart' ? -side * 0.25 : side * 0.12) + (Math.random() - 0.5) * 0.15, 0.42, 0), kind === 'z' ? 1.9 : 1.4, 0, new THREE.Vector3())
   }
 
@@ -520,7 +483,7 @@ export class Stage {
     const mid = this.actors.reduce((n, a) => n + (a.x ?? 0), 0) / (this.actors.length || 1)
     for (let i = 0; i < count; i++) {
       const o = buildBit(kind)
-      o.position.set(mid + (Math.random() - 0.5) * (kind === 'confetti' ? 0.5 : 1.5), 1.2 + Math.random() * 0.6, 0.9)
+      o.position.set(mid + (Math.random() - 0.5) * (kind === 'confetti' ? 0.5 : 1.5), 1.6 + Math.random() * 0.6, 0.9)
       const wide = kind === 'confetti' ? 4.4 : 1.7
       const v = new THREE.Vector3((Math.random() - 0.5) * wide, (kind === 'confetti' ? 1.6 : 0.5) + Math.random() * 1.5, Math.random() * 0.5)
       this.float(o, v, kind === 'confetti' ? 2.4 : 1.6, kind === 'confetti' ? 2.7 : 0.3, kind === 'confetti' ? new THREE.Vector3(Math.random() * 9, Math.random() * 7, Math.random() * 6) : new THREE.Vector3())
@@ -567,7 +530,7 @@ export class Stage {
       if (was < 0.5 && p >= 0.5) f.to.play('catch')
       const [x0, x1] = [f.from.x ?? 0, f.to.x ?? 0]
       f.o.visible = true
-      f.o.position.set(x0 + (x1 - x0) * p, 1.1 + Math.sin(p * Math.PI) * 1.05 - p * 0.15, 1.1)
+      f.o.position.set(x0 + (x1 - x0) * p, 1.4 + Math.sin(p * Math.PI) * 0.9 - p * 0.15, 1.1)
       f.o.rotation.z = Math.sign(x0 - x1) * p * Math.PI * 2
       if (p < 1) return true
       this.scene.remove(f.o)
@@ -603,16 +566,29 @@ export class Stage {
     const took = now - this.last
     const dt = Math.min(0.05, took / 1000 || 0)
     this.last = now
-    if (took < 250 && ++this.slow.frames > 0) this.slow.time += took
-    if (this.slow.frames >= 45) {
-      if (this.slow.time / 45 > 30 && sharpest > 1 && this.drawnAt === sharpest) sharpest = sharpest === 2 ? 1.4 : 1
-      this.slow = { frames: 0, time: 0 }
-    }
+    this.keepUp(took)
     if (this.drawnAt !== sharpest) this.resize()
     // A turned figure swings back round to face you
     this.spin = damp(Math.atan2(Math.sin(this.spin), Math.cos(this.spin)), 0, 0.9, dt)
     this.draw(dt)
-    this.frame = requestAnimationFrame(this.tick)
+    // On a device that still can't keep up, leave as much time free as drawing takes, so the page
+    // answers taps straight away
+    if (resting) this.rest = setTimeout(() => (this.frame = requestAnimationFrame(this.tick)), Math.min(150, took / 2))
+    else this.frame = requestAnimationFrame(this.tick)
+  }
+
+  // Draws fewer pixels if frames are slow, then draws less often
+  private keepUp(took: number) {
+    const s = this.slow
+    if (++s.frames > 0) s.time += Math.min(took, 300)
+    // Very slow frames are enough to go on without waiting for all of them
+    if (s.frames < 45 && s.time < 1500) return
+    const each = s.time / s.frames
+    if (this.drawnAt === sharpest && each > 30) {
+      if (sharpest > 1) sharpest = sharpest === 2 && each < 60 ? 1.4 : 1
+      else if (each > 50) resting = true
+    }
+    this.slow = { frames: 0, time: 0 }
   }
 
   private start() {
@@ -626,6 +602,7 @@ export class Stage {
   private pause() {
     this.running = false
     cancelAnimationFrame(this.frame)
+    clearTimeout(this.rest)
   }
 
   dispose() {
@@ -660,7 +637,7 @@ export function takePortrait(character: Character, person: Person, shot: Shot, p
   if (have) return have
   if (!booth) booth = { to: document.createElement('canvas').getContext('2d')!, scene: makeScene(), camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60) }
   const { to, scene, camera } = booth
-  const [tall, base, wide] = shot === 'head' ? [2.2, 0.5, 2.2] : [2.85, -0.1, 2.3]
+  const [tall, base, wide] = shot === 'head' ? [1.29, [1.18, 1.36, 1.12][character.body], 1.29] : [2.6, -0.08, 2.1]
   to.canvas.width = Math.round((px * wide) / tall)
   to.canvas.height = px
   Object.assign(camera, { left: -wide / 2, right: wide / 2, bottom: base, top: base + tall })

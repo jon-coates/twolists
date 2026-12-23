@@ -47,21 +47,27 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #101a15;
-    --card: #17241d;
-    --well: #1c2b23;
-    --ink: #eef4ee;
-    --soft: #b9c8bd;
-    --quiet: #8fa196;
-    --line: #293a31;
-    --line-strong: #52685b;
-    --button: #eef4ee;
-    --button-ink: #13271d;
+    --page: #121212;
+    --card: #1b1b1c;
+    --well: #232324;
+    --ink: #f3f3f2;
+    --soft: #c2c2c0;
+    --quiet: #979795;
+    --line: #313132;
+    --line-strong: #626263;
+    --button: #f3f3f2;
+    --button-ink: #161616;
     --a-soft: #4a4020;
     --b-soft: #213f56;
     --both-soft: #234730;
   }
 }
+
+/* The bar at the top gets a line under it once the page has moved */
+@supports (animation-timeline: scroll()) {
+  .topbar { animation: topbar linear both; animation-timeline: scroll(); animation-range: 0 3rem; }
+}
+@keyframes topbar { from { border-color: transparent; } to { border-color: var(--line); } }
 
 @layer base {
   html {
