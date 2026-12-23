@@ -1,0 +1,145 @@
+@import 'tailwindcss';
+
+/* One idea runs through the colours: one person is yellow, the other blue, and where they agree
+   it goes green. Green is never used for anything else. */
+@theme {
+  --font-display: var(--font-madefor-display), system-ui, sans-serif;
+  --font-sans: var(--font-madefor-text), system-ui, sans-serif;
+
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-well: var(--well);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-quiet: var(--quiet);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-button: var(--button);
+  --color-button-ink: var(--button-ink);
+
+  --color-a: #ffd23f;
+  --color-b: #7cc4f8;
+  --color-both: #62bd68;
+  --color-on: #13271d; /* text on any of those three, in light and dark */
+  --color-a-soft: var(--a-soft);
+  --color-b-soft: var(--b-soft);
+  --color-both-soft: var(--both-soft);
+
+  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root {
+  color-scheme: light dark;
+  --page: #f8faf6;
+  --card: #ffffff;
+  --well: #eef3eb;
+  --ink: #13271d;
+  --soft: #42564b;
+  --quiet: #63756b;
+  --line: #dde5d9;
+  --line-strong: #a9b8ab;
+  --button: #13271d;
+  --button-ink: #ffffff;
+  --a-soft: #fff0bd;
+  --b-soft: #d9edfd;
+  --both-soft: #dcf0dc;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #101a15;
+    --card: #17241d;
+    --well: #1c2b23;
+    --ink: #eef4ee;
+    --soft: #b9c8bd;
+    --quiet: #8fa196;
+    --line: #293a31;
+    --line-strong: #52685b;
+    --button: #eef4ee;
+    --button-ink: #13271d;
+    --a-soft: #4a4020;
+    --b-soft: #213f56;
+    --both-soft: #234730;
+  }
+}
+
+@layer base {
+  html {
+    scroll-padding-top: 6rem;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.04;
+    text-wrap: balance;
+  }
+  h3 {
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+  }
+  p { text-wrap: pretty; }
+  button:not(:disabled), summary { cursor: pointer; }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+  ::selection { background: var(--color-a); color: var(--color-on); }
+}
+
+@utility wrap {
+  width: 100%;
+  max-width: 76rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 4vw, 3rem);
+}
+
+@utility h-hero { font-size: clamp(2.75rem, 7.4vw, 6.25rem); letter-spacing: -0.045em; line-height: 0.98; }
+@utility h-page { font-size: clamp(2.4rem, 5.6vw, 4.5rem); letter-spacing: -0.04em; line-height: 1; }
+@utility h-section { font-size: clamp(1.9rem, 3.8vw, 3.1rem); }
+@utility h-screen-title { font-size: clamp(1.8rem, 3.4vw, 2.75rem); }
+
+@utility link {
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+  transition: text-decoration-color 200ms;
+  &:hover { text-decoration-color: currentColor; }
+}
+
+@utility field {
+  width: 100%;
+  background: var(--color-card);
+  border: 1.5px solid var(--color-line-strong);
+  border-radius: 1rem;
+  padding: 0.85rem 1.1rem;
+  font-size: 1.125rem;
+  color: var(--color-ink);
+  transition: border-color 150ms, box-shadow 150ms;
+  &::placeholder { color: var(--color-quiet); }
+  &:focus { outline: none; border-color: var(--color-ink); box-shadow: 0 0 0 3px var(--color-line); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@utility animate-step { animation: step 500ms var(--ease-out-soft) both; }
+@keyframes step { from { opacity: 0; transform: translateY(14px); } }
