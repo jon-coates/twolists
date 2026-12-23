@@ -10,6 +10,9 @@ type Entry = { id: string; text: string }
 const soft = [0.16, 1, 0.3, 1] as const
 export const pillA = 'flex h-full items-center gap-2 rounded-l-2xl bg-a pl-3 pr-2 text-on md:gap-3 md:pl-4'
 export const pillB = 'flex h-full items-center gap-2 rounded-r-2xl bg-b pl-2 pr-3 text-on md:gap-3 md:pr-4'
+// While another row is lit. Solid colours, a quarter as strong as usual, so nothing shows through.
+const fadedA = '!bg-a-faded !text-soft'
+const fadedB = '!bg-b-faded !text-soft'
 export const pillText = 'line-clamp-2 min-w-0 flex-1 text-[0.8125rem] font-semibold leading-tight [overflow-wrap:anywhere] md:text-[0.9375rem]'
 export const pillNumber = 'shrink-0 font-display text-sm font-bold tabular-nums opacity-70 md:text-base w-[1.35em]'
 
@@ -36,10 +39,11 @@ export default function TwoLists({
   const uid = useId()
   const n = a.length
   const [over, setOver] = useState<string | null>(null)
-  const lit = over ?? focus
+  // Only when both lists can fade; one you can drag stays as it is
+  const lit = left ? focus : (over ?? focus)
   const text = new Map(entries.map((e) => [e.id, e.text]))
   const [close, far] = [closeGap(n), farGap(n)]
-  const dim = (id: string) => (lit && lit !== id ? 'opacity-25' : '')
+  const faded = (id: string) => lit !== null && lit !== id
   const gapOf = (id: string) => Math.abs(a.indexOf(id) - b.indexOf(id))
   // The thin ones go on top, so you can follow a gap across the green
   const drawn = [...a].sort((x, y) => Number(x === held) - Number(y === held) || gapOf(x) - gapOf(y))
@@ -63,6 +67,8 @@ export default function TwoLists({
       if (from && to) path.setAttribute('d', ribbonBetween(from, to, n))
     }
   }
+  // The lit ribbon is drawn again on top of the rest, and starts out where its pills are now
+  useLayoutEffect(() => follow.current(), [lit])
   const places = a.join() + '/' + b.join()
   // Runs from the moment a row is pressed, so the first movement isn't missed, until things settle
   const tracking = useRef({ pressed: false, held: false, until: 0, stop: () => {} })
@@ -100,6 +106,8 @@ export default function TwoLists({
     return () => watch.disconnect()
   }, [])
 
+  const fill = (id: string) => `url(#${uid}${gapOf(id) <= close ? 'near' : gapOf(id) >= far ? 'far' : 'mid'})`
+
   const list = (order: string[], person: 0 | 1) => (
     <ol className="min-w-0">
       {order.map((id, i) => (
@@ -107,16 +115,21 @@ export default function TwoLists({
           key={id}
           layout="position"
           transition={{ duration: 0.45, ease: soft }}
-          onPointerEnter={(e) => e.pointerType === 'mouse' && setOver(id)}
+          onPointerEnter={(e) => {
+            if (e.pointerType !== 'mouse') return
+            setOver(id)
+            // Only worth a tooltip when some of it is cut off
+            const words = e.currentTarget.querySelector('[data-words]')!
+            e.currentTarget.title = words.scrollHeight > words.clientHeight + 2 ? words.textContent! : ''
+          }}
           onPointerLeave={() => setOver(null)}
           onClick={() => setOver(over === id ? null : id)}
-          title={text.get(id)}
-          className={`${row} transition-opacity duration-300 ${dim(id)}`}
-          style={{ paddingBlock: 'calc(var(--spacing) * 1.04)' }}
+          className={row}
+          style={{ paddingBlock: 'var(--spacing)' }}
         >
-          <div data-pill={`${person}${id}`} className={person === 0 ? pillA : pillB}>
+          <div data-pill={`${person}${id}`} className={`transition-colors duration-300 ${person === 0 ? pillA : pillB} ${faded(id) ? (person === 0 ? fadedA : fadedB) : ''}`}>
             {person === 0 && <span className={pillNumber}>{i + 1}</span>}
-            <span className={pillText}>{text.get(id)}</span>
+            <span data-words className={pillText}>{text.get(id)}</span>
             {person === 1 && <span className={pillNumber}>{i + 1}</span>}
           </div>
         </motion.li>
@@ -152,17 +165,15 @@ export default function TwoLists({
           </linearGradient>
         </defs>
         {drawn.map((id) => {
-          const gap = gapOf(id)
           return (
-            <path
-              key={id}
-              data-id={id}
-              d={first.get(id)}
-              fill={`url(#${uid}${gap <= close ? 'near' : gap >= far ? 'far' : 'mid'})`}
-              className={`transition-opacity duration-300 ${dim(id)}`}
-            />
+            // The page's colour goes underneath, so a faded ribbon doesn't show the ones behind it
+            <g key={id}>
+              <path data-id={id} d={first.get(id)} className={`fill-page transition-[visibility] duration-300 ${faded(id) ? '' : 'invisible'}`} />
+              <path data-id={id} d={first.get(id)} fill={fill(id)} className={`transition-opacity duration-300 ${faded(id) ? 'opacity-25' : ''}`} />
+            </g>
           )
         })}
+        {lit !== null && first.has(lit) && <path key={`lit${lit}`} data-id={lit} d={first.get(lit)} fill={fill(lit)} />}
       </svg>
       {list(b, 1)}
     </div>

@@ -3,13 +3,14 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { encodeCharacter } from '@/lib/character'
-import { byCategory, compare, type Comparison, type Row } from '@/lib/compare'
+import { byCategory, closeGap, compare, farGap, type Comparison, type Row } from '@/lib/compare'
 import { gapQuestion, nth } from '@/lib/questions'
 import { CATEGORIES, LIMITS, OTHER, characterOf, encodePlan, type Plan } from '@/lib/plan'
 import { SITE } from '@/lib/site'
 import type { CastHandle } from '../character/Cast'
 import Portrait from '../character/Portrait'
 import Meeting from '../chart/Meeting'
+import { PILL, ribbon } from '../chart/ribbons'
 import TwoLists from '../chart/TwoLists'
 import GapTalk from '../scenes/GapTalk'
 import Pair from '../scenes/Pair'
@@ -51,9 +52,12 @@ export default function Results({ plan: given, fresh = false, live = false, onSt
     <div>
       <section className="wrap pt-4 md:pt-8">
         <h1 className="h-page max-w-[18ch]">{c.verdict}</h1>
-        <p className="mt-5 max-w-[56ch] text-lg text-soft">
-          {a} and {b}{plan.goal ? `, planning for “${plan.goal}”` : ''}. The green is how alike your two orders are, across all {plan.items.length} priorities.
-        </p>
+        <div className="mt-5 flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+          <p className="max-w-[56ch] text-lg text-soft">
+            {a} and {b}{plan.goal ? `, planning for “${plan.goal}”` : ''}. The green is how alike your two orders are, across all {plan.items.length} priorities.
+          </p>
+          <PdfButton plan={plan} look="second" />
+        </div>
         <div className="mt-6"><Meeting score={c.score} names={plan.names} characters={faces} reveal /></div>
       </section>
 
@@ -103,11 +107,20 @@ export default function Results({ plan: given, fresh = false, live = false, onSt
       </Section>
 
       <section className="wrap mt-24 md:mt-32">
-        <div className="flex flex-wrap gap-3 border-t border-line pt-10">
-          {live && <ShareButton label="Share these results" />}
-          <PdfButton plan={plan} look={live ? 'second' : 'primary'} />
-          {onStartOver && <Button look="second" onClick={onStartOver}>Start a new one</Button>}
+        <div className="grid items-center gap-x-12 overflow-hidden rounded-[2rem] bg-well md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+          <div className="px-6 pt-9 md:py-14 md:pl-12 md:pr-0">
+            <h2 className="h-section">Print it for the fridge</h2>
+            <p className="mt-4 max-w-[46ch] text-lg text-soft">
+              One A4 page with your score, both lists and {plan.note ? 'what you decided' : 'space to write what you decide'}. There’s a code to scan that opens these results.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <PdfButton plan={plan} look="primary" />
+              {live && <ShareButton look="second" label="Share these results" />}
+            </div>
+          </div>
+          <Sheet plan={plan} score={c.score} />
         </div>
+        {onStartOver && <div className="mt-8"><TextButton onClick={onStartOver}>Start a new one</TextButton></div>}
       </section>
     </div>
   )
@@ -279,7 +292,7 @@ function Note({ value, onSave, example, faces, talk }: { value: string; onSave: 
 }
 
 // Always shares this page's address as it is now, which includes any note
-function ShareButton({ label }: { label: string }) {
+function ShareButton({ label, look }: { label: string; look?: 'primary' | 'second' }) {
   const [copied, setCopied] = useState(false)
   const share = async () => {
     const url = location.href
@@ -295,7 +308,48 @@ function ShareButton({ label }: { label: string }) {
       // Clipboard blocked; the address bar has the same link
     }
   }
-  return <Button onClick={share}><span role="status">{copied ? 'Link copied' : label}</span></Button>
+  return <Button look={look} onClick={share}><span role="status">{copied ? 'Link copied' : label}</span></Button>
+}
+
+// The top of the PDF in miniature, peeking up from the bottom of its panel
+function Sheet({ plan, score }: { plan: Plan; score: number }) {
+  const [ra, rb] = plan.ranks as [string[], string[]]
+  const n = ra.length
+  const [close, far] = [closeGap(n), farGap(n)]
+  const gapOf = (id: string) => Math.abs(ra.indexOf(id) - rb.indexOf(id))
+  const row = 170 / Math.max(n, 6)
+  const share = score / 100
+  const left = 60 + share * 40
+  return (
+    <svg viewBox="0 0 280 250" className="mx-auto mt-10 block w-[84%] max-w-88 self-end md:mt-12 md:w-full" aria-hidden>
+      <g transform="rotate(-3 140 250)">
+        <rect x="16" y="14" width="248" height="290" rx="5" fill="#fff" />
+        <rect x="32" y="30" width="86" height="9" rx="2" className="fill-on" />
+        <rect x={left} y="48" width="80" height="16" rx="5" className="fill-a" />
+        <rect x={left + (1 - share) * 80} y="48" width="80" height="16" rx="5" className="fill-b" />
+        <rect x={left + (1 - share) * 80} y="48" width={share * 80} height="16" rx="5" className="fill-both" />
+        <g transform="translate(32 78)">
+          <svg x="86" width="44" height={row * n} viewBox={`0 0 100 ${n}`} preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="sheet-far" gradientUnits="userSpaceOnUse" x1="0" x2="100" y1="0" y2="0">
+                <stop offset="0.5" stopColor="var(--color-a)" />
+                <stop offset="0.5" stopColor="var(--color-b)" />
+              </linearGradient>
+            </defs>
+            {[...ra].sort((x, y) => gapOf(x) - gapOf(y)).map((id) => (
+              <path key={id} d={ribbon(ra.indexOf(id), rb.indexOf(id), n)} fill={gapOf(id) <= close ? 'var(--color-both)' : gapOf(id) >= far ? 'url(#sheet-far)' : '#a5d8a6'} />
+            ))}
+          </svg>
+          {ra.map((id, i) => (
+            <g key={id} transform={`translate(0 ${(i + (1 - PILL) / 2) * row})`}>
+              <rect width="86" height={row * PILL} rx="3" className="fill-a" />
+              <rect x="130" width="86" height={row * PILL} rx="3" className="fill-b" />
+            </g>
+          ))}
+        </g>
+      </g>
+    </svg>
+  )
 }
 
 function PdfButton({ plan, look }: { plan: Plan; look: 'primary' | 'second' }) {
@@ -313,6 +367,7 @@ function PdfButton({ plan, look }: { plan: Plan; look: 'primary' | 'second' }) {
   }
   return (
     <Button look={look} onClick={download} disabled={state === 'busy'}>
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 2v9M5 7.5 9 11.5l4-4M2.5 15.5h13" /></svg>
       {state === 'busy' ? 'Making the PDF…' : state === 'failed' ? 'That didn’t work. Try the PDF again' : 'Download as a PDF'}
     </Button>
   )

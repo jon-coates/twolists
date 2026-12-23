@@ -3,7 +3,7 @@
 // load when someone asks for a PDF.
 
 import type { jsPDF as JsPDF } from 'jspdf'
-import { PILL } from '@/components/chart/ribbons'
+import { PILL, ribbonPath } from '@/components/chart/ribbons'
 import { compare } from './compare'
 import { characterOf, encodePlan, type Person, type Plan } from './plan'
 import { HOST, SITE } from './site'
@@ -44,7 +44,7 @@ export async function downloadPdf(plan: Plan) {
 export async function makePdf(plan: Plan): Promise<JsPDF | null> {
   const c = compare(plan)
   if (!c) return null
-  const [{ jsPDF }, { default: qrcode }] = await Promise.all([import('jspdf'), import('qrcode-generator')])
+  const [{ jsPDF, ShadingPattern }, { default: qrcode }] = await Promise.all([import('jspdf'), import('qrcode-generator')])
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
   await loadFonts(doc)
 
@@ -115,30 +115,40 @@ export async function makePdf(plan: Plan): Promise<JsPDF | null> {
   const pad = (rowH - pillH) / 2
   const at = (i: number) => top + i * rowH + pad
 
-  // The same shape as the ribbons on screen (see ribbons.ts), sliced into thin upright strips so
-  // the colour can change along it
+  // The same shape as the ribbons on screen, as real curves filled with a gradient. They reach a
+  // little way under each pill, so no line shows where they meet.
   const gapOf = (id: string) => Math.abs(ra.indexOf(id) - rb.indexOf(id))
-  for (const id of [...ra].sort((p, q) => gapOf(p) - gapOf(q))) {
-    const [i, j] = [ra.indexOf(id), rb.indexOf(id)]
-    const gap = gapOf(id)
-    const waist = pillH * Math.max(0.07, (1 - gap / Math.max(1, n - 1)) ** 2.4)
-    const strips = 90
-    for (let k = 0; k < strips; k++) {
-      const edge = (t: number) => {
-        const ease = t * t * (3 - 2 * t)
-        const mid = at(i) + pillH / 2 + (j - i) * rowH * ease
-        const pinch = Math.min(1, Math.abs(t - 0.5) * 2) ** 2.2
-        const h = waist + (pillH - waist) * pinch
-        return [mid - h / 2, mid + h / 2]
+  const inset = (1 - PILL) / 2
+  const under = 0.5
+  doc.advancedAPI(() => {
+    for (const [name, stops] of Object.entries(ALONG))
+      doc.addShadingPattern(name, new ShadingPattern('axial', [midX, 0, midX + midW, 0], stops.map(([offset, colour]) => ({ offset, color: rgb(colour) }))))
+    for (const id of [...ra].sort((p, q) => gapOf(p) - gapOf(q))) {
+      const [i, j] = [ra.indexOf(id), rb.indexOf(id)]
+      const outline = ribbonPath([i + inset, i + 1 - inset], [j + inset, j + 1 - inset], n)
+      const trace = (steps: typeof outline) => {
+        for (const { op, points } of steps) {
+          const p = points.map(([f, v]) => [midX + f * midW, top + v * rowH])
+          if (op === 'M') doc.moveTo(p[0][0], p[0][1])
+          else if (op === 'L') doc.lineTo(p[0][0], p[0][1])
+          else doc.curveTo(p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1])
+        }
+        return doc.close()
       }
-      const [t0, t1] = [k / strips, (k + 1) / strips]
-      const [[u0, d0], [u1, d1]] = [edge(t0), edge(t1)]
-      const x0 = midX + t0 * midW
-      const w = Math.min(midW / strips + 0.3, midX + midW - x0) // overlapping, so no seams show
-      doc.setFillColor(mixAlong((t0 + t1) / 2, gap <= c.close ? 'close' : gap >= c.far ? 'far' : 'between'))
-      doc.lines([[w, u1 - u0], [0, d1 - u1], [-w, d0 - d1]], x0, u0, [1, 1], 'F', true)
+      const gap = gapOf(id)
+      if (gap >= c.far) {
+        // Two halves in solid colour, meeting in the middle
+        const [start, there, onward, turn, back, home] = outline
+        const [m1, m2] = [there.points[2], back.points[2]]
+        doc.setFillColor(C.a)
+        trace([start, there, { op: 'L', points: [m2] }, home]).fill()
+        doc.setFillColor(C.b)
+        trace([{ op: 'M', points: [m1] }, onward, turn, back]).fill()
+      } else trace(outline).fill({ key: gap <= c.close ? 'close' : 'between', matrix: doc.Matrix(1, 0, 0, 1, 0, 0) })
+      doc.setFillColor(C.a).rect(midX - under, at(i), under + 0.1, pillH, 'F')
+      doc.setFillColor(C.b).rect(midX + midW - 0.1, at(j), under + 0.1, pillH, 'F')
     }
-  }
+  })
 
   const text = new Map(plan.items.map((i) => [i.id, i.text]))
   const size = rowH > 9 ? 9.5 : 8.5
@@ -195,15 +205,9 @@ export async function makePdf(plan: Plan): Promise<JsPDF | null> {
 }
 
 // Yellow to blue, by way of green where you agree
-function mixAlong(t: number, how: 'close' | 'between' | 'far'): string {
-  if (how === 'far') return t < 0.5 ? C.a : C.b
-  if (how === 'between') return t < 0.5 ? mix(C.a, '#a5d8a6', t * 2) : mix('#a5d8a6', C.b, t * 2 - 1)
-  if (t < 0.3) return mix(C.a, C.both, t / 0.3)
-  if (t > 0.7) return mix(C.both, C.b, (t - 0.7) / 0.3)
-  return C.both
+const ALONG: Record<'close' | 'between', [number, string][]> = {
+  close: [[0, C.a], [0.3, C.both], [0.7, C.both], [1, C.b]],
+  between: [[0, C.a], [0.5, '#a5d8a6'], [1, C.b]],
 }
 
-function mix(from: string, to: string, t: number): string {
-  const part = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
-  return '#' + [0, 1, 2].map((i) => Math.round(part(from, i) + (part(to, i) - part(from, i)) * t).toString(16).padStart(2, '0')).join('')
-}
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))

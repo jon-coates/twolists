@@ -175,7 +175,7 @@ test('an occasion page carries its goal into the plan', async ({ page }) => {
 test('the PDF downloads', async ({ page }) => {
   await page.goto('/example')
   const download = page.waitForEvent('download')
-  await press(page, 'Download as a PDF')
+  await page.getByRole('button', { name: 'Download as a PDF' }).first().click()
   expect((await download).suggestedFilename()).toBe('two-lists-the-next-5-years.pdf')
 })
 
@@ -206,7 +206,7 @@ test('ribbons on the home page stay joined to a row while it’s dragged', async
       const path = document.querySelector('path[data-id="trip"]')!
       const area = path.closest('svg')!.getBoundingClientRect()
       const pill = document.querySelector('[data-pill="0trip"]')!.getBoundingClientRect()
-      const top = Number(path.getAttribute('d')!.match(/^M0,(-?[\d.]+)/)![1])
+      const top = Number(path.getAttribute('d')!.match(/^M[0.]+,(-?[\d.]+)/)![1])
       return Math.abs(area.top + (top / 5) * area.height - pill.top)
     })
   await expect.poll(gap).toBeLessThan(0.5)

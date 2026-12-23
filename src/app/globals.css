@@ -21,6 +21,8 @@
   --color-b: #7cc4f8;
   --color-both: #62bd68;
   --color-on: #13271d; /* text on any of those three, in light and dark */
+  --color-a-faded: color-mix(in srgb, var(--color-a) 25%, var(--page));
+  --color-b-faded: color-mix(in srgb, var(--color-b) 25%, var(--page));
   --color-a-soft: var(--a-soft);
   --color-b-soft: var(--b-soft);
   --color-both-soft: var(--both-soft);

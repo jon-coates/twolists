@@ -92,7 +92,7 @@ function Row({
       whileDrag={{ scale: compact ? 1 : 1.03, zIndex: 20 }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
       className={`relative ${row}`}
-      style={{ paddingBlock: 'calc(var(--spacing) * 1.04)' }}
+      style={{ paddingBlock: 'var(--spacing)' }}
     >
       <div
         data-pill={`${person}${id}`}
