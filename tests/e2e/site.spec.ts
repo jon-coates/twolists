@@ -177,6 +177,9 @@ test('the PDF downloads', async ({ page }) => {
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download as a PDF' }).first().click()
   expect((await download).suggestedFilename()).toBe('two-lists-the-next-5-years.pdf')
+  const mono = page.waitForEvent('download')
+  await press(page, 'Black and white version')
+  expect((await mono).suggestedFilename()).toBe('two-lists-the-next-5-years-black-and-white.pdf')
 })
 
 test('every page loads and fits the screen', async ({ page }) => {

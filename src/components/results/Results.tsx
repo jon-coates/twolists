@@ -113,8 +113,9 @@ export default function Results({ plan: given, fresh = false, live = false, onSt
             <p className="mt-4 max-w-[46ch] text-lg text-soft">
               One A4 page with your score, both lists and {plan.note ? 'what you decided' : 'space to write what you decide'}. There’s a code to scan that opens these results.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
+            <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
               <PdfButton plan={plan} look="primary" />
+              <PdfButton plan={plan} mono />
               {live && <ShareButton look="second" label="Share these results" />}
             </div>
           </div>
@@ -352,23 +353,25 @@ function Sheet({ plan, score }: { plan: Plan; score: number }) {
   )
 }
 
-function PdfButton({ plan, look }: { plan: Plan; look: 'primary' | 'second' }) {
+function PdfButton({ plan, look = 'second', mono = false }: { plan: Plan; look?: 'primary' | 'second'; mono?: boolean }) {
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
   const download = async () => {
     setState('busy')
     try {
       const { downloadPdf } = await import('@/lib/pdf')
-      await downloadPdf(plan)
+      await downloadPdf(plan, mono)
       setState('idle')
     } catch (e) {
       console.error(e)
       setState('failed')
     }
   }
+  const label = state === 'busy' ? 'Making the PDF…' : state === 'failed' ? 'That didn’t work. Try the PDF again' : mono ? 'Black and white version' : 'Download as a PDF'
+  if (mono) return <TextButton onClick={download} disabled={state === 'busy'}>{label}</TextButton>
   return (
     <Button look={look} onClick={download} disabled={state === 'busy'}>
       <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 2v9M5 7.5 9 11.5l4-4M2.5 15.5h13" /></svg>
-      {state === 'busy' ? 'Making the PDF…' : state === 'failed' ? 'That didn’t work. Try the PDF again' : 'Download as a PDF'}
+      {label}
     </Button>
   )
 }

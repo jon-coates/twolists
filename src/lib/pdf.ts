@@ -8,7 +8,12 @@ import { compare } from './compare'
 import { characterOf, encodePlan, type Person, type Plan } from './plan'
 import { HOST, SITE } from './site'
 
-const C = { ink: '#13271d', soft: '#42564b', quiet: '#63756b', line: '#d5ddd1', a: '#ffd23f', b: '#7cc4f8', both: '#62bd68', paleA: '#fff0bd', paleB: '#d9edfd' }
+const COLOUR = { ink: '#13271d', soft: '#42564b', quiet: '#63756b', line: '#d5ddd1', a: '#ffd23f', b: '#7cc4f8', both: '#62bd68', paleA: '#fff0bd', paleB: '#d9edfd' }
+// For printing without colour, where yellow, green and blue come out as much the same grey. Black is
+// where you agree, white with an outline is where you're far apart, and grey is in between.
+const MONO = { ...COLOUR, ink: '#111111', soft: '#333333', quiet: '#555555', line: '#bbbbbb' }
+const GREY = '#c4c4c4'
+const LINE = 0.35
 const W = 210
 const H = 297
 const M = 16
@@ -36,12 +41,13 @@ async function loadFonts(doc: JsPDF) {
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
 
-export async function downloadPdf(plan: Plan) {
-  const doc = await makePdf(plan)
-  doc?.save(`two-lists-${slug(plan.goal) || 'results'}.pdf`)
+export async function downloadPdf(plan: Plan, mono = false) {
+  const doc = await makePdf(plan, mono)
+  doc?.save(`two-lists-${slug(plan.goal) || 'results'}${mono ? '-black-and-white' : ''}.pdf`)
 }
 
-export async function makePdf(plan: Plan): Promise<JsPDF | null> {
+export async function makePdf(plan: Plan, mono = false): Promise<JsPDF | null> {
+  const C = mono ? MONO : COLOUR
   const c = compare(plan)
   if (!c) return null
   const [{ jsPDF, ShadingPattern }, { default: qrcode }] = await Promise.all([import('jspdf'), import('qrcode-generator')])
@@ -74,8 +80,12 @@ export async function makePdf(plan: Plan): Promise<JsPDF | null> {
   /* The two of you, where 3D is available */
   try {
     const { takePortrait } = await import('@/components/character/engine')
+    const pictures = await Promise.all(([0, 1] as const).map((p) => {
+      const picture = takePortrait(characterOf(plan, p), p, 'full', 480)
+      return mono ? inGrey(picture) : picture
+    }))
     ;([0, 1] as const).forEach((p) => {
-      doc.addImage(takePortrait(characterOf(plan, p), p, 'full', 480), 'PNG', W - M - 39 + p * 19, M - 5, 20, 25)
+      doc.addImage(pictures[p], 'PNG', W - M - 39 + p * 19, M - 5, 20, 25)
     })
   } catch {
     // No WebGL, so no figures
@@ -90,14 +100,21 @@ export async function makePdf(plan: Plan): Promise<JsPDF | null> {
   const block = (x: number, w: number, colour: string) => {
     if (w > 0.5) doc.setFillColor(colour).roundedRect(x, y, w, barH, Math.min(4, w / 2), Math.min(4, w / 2), 'F')
   }
-  block(left, bar, C.a)
-  block(left + (1 - s) * bar, bar, C.b)
-  block(left + (1 - s) * bar, s * bar, C.both)
-  font('Display', 24)
+  const roomy = s * bar > 24 // for the number to fit inside the middle block
+  if (mono) {
+    doc.setDrawColor(C.ink).setLineWidth(LINE)
+    for (const x of [left, left + (1 - s) * bar]) doc.setFillColor('#ffffff').roundedRect(x, y, bar, barH, 4, 4, 'FD')
+    block(left + (1 - s) * bar, s * bar, roomy ? C.ink : GREY)
+  } else {
+    block(left, bar, C.a)
+    block(left + (1 - s) * bar, bar, C.b)
+    block(left + (1 - s) * bar, s * bar, C.both)
+  }
+  font('Display', 24, mono && roomy ? '#ffffff' : C.ink)
   doc.text(`${c.score}%`, W / 2, y + barH / 2 + 3, { align: 'center' })
   y += barH + 6
   font('Text', 10, C.soft)
-  doc.text(`${c.verdict}. The green is how alike your two orders are.`, W / 2, y, { align: 'center' })
+  doc.text(`${c.verdict}. The middle block is how alike your two orders are.`, W / 2, y, { align: 'center' })
   y += 10
 
   /* Both lists, joined up */
@@ -136,6 +153,18 @@ export async function makePdf(plan: Plan): Promise<JsPDF | null> {
         return doc.close()
       }
       const gap = gapOf(id)
+      if (mono) {
+        if (gap <= c.close) {
+          // A white edge underneath keeps two black ones apart where they cross
+          doc.setFillColor(C.ink).setDrawColor('#ffffff').setLineWidth(1)
+          trace(outline).stroke()
+          trace(outline).fill()
+        } else {
+          doc.setFillColor(gap >= c.far ? '#ffffff' : GREY).setDrawColor(C.ink).setLineWidth(LINE)
+          trace(outline).fillStroke()
+        }
+        continue
+      }
       if (gap >= c.far) {
         // Two halves in solid colour, meeting in the middle
         const [start, there, onward, turn, back, home] = outline
@@ -150,15 +179,30 @@ export async function makePdf(plan: Plan): Promise<JsPDF | null> {
     }
   })
 
+  // Rounded at the outer end and square where the ribbon joins
+  const outlined = (p: Person, i: number) =>
+    doc.advancedAPI(() => {
+      const [r, k] = [3, 3 * 0.45]
+      const [outer, inner, dir] = p === 0 ? [M, midX, 1] : [W - M, midX + midW, -1]
+      const [t, b] = [at(i), at(i) + pillH]
+      doc.setFillColor('#ffffff').setDrawColor(C.ink).setLineWidth(LINE)
+      doc.moveTo(inner, t).lineTo(outer + dir * r, t).curveTo(outer + dir * k, t, outer, t + k, outer, t + r)
+      doc.lineTo(outer, b - r).curveTo(outer, b - k, outer + dir * k, b, outer + dir * r, b).lineTo(inner, b)
+      doc.close().fillStroke()
+    })
+
   const text = new Map(plan.items.map((i) => [i.id, i.text]))
   const size = rowH > 9 ? 9.5 : 8.5
   const column = (order: string[], p: Person) =>
     order.forEach((id, i) => {
       const x = p === 0 ? M : W - M - colW
       const r = Math.min(3, pillH / 2)
-      doc.setFillColor(p === 0 ? C.a : C.b)
-      doc.roundedRect(x, at(i), colW, pillH, r, r, 'F')
-      doc.rect(p === 0 ? x + colW - r : x, at(i), r, pillH, 'F') // square where the ribbon joins
+      if (mono) outlined(p, i)
+      else {
+        doc.setFillColor(p === 0 ? C.a : C.b)
+        doc.roundedRect(x, at(i), colW, pillH, r, r, 'F')
+        doc.rect(p === 0 ? x + colW - r : x, at(i), r, pillH, 'F') // square where the ribbon joins
+      }
       const mid = at(i) + pillH / 2
       font('Display', size + 0.5)
       doc.text(String(i + 1), p === 0 ? x + 3.2 : x + colW - 3.2, mid + size * PT * 0.36, { align: p === 0 ? 'left' : 'right' })
@@ -206,8 +250,27 @@ export async function makePdf(plan: Plan): Promise<JsPDF | null> {
 
 // Yellow to blue, by way of green where you agree
 const ALONG: Record<'close' | 'between', [number, string][]> = {
-  close: [[0, C.a], [0.3, C.both], [0.7, C.both], [1, C.b]],
-  between: [[0, C.a], [0.5, '#a5d8a6'], [1, C.b]],
+  close: [[0, COLOUR.a], [0.3, COLOUR.both], [0.7, COLOUR.both], [1, COLOUR.b]],
+  between: [[0, COLOUR.a], [0.5, '#a5d8a6'], [1, COLOUR.b]],
+}
+
+// Lighter than a plain conversion, so faces and hair still stand apart on paper
+async function inGrey(picture: string): Promise<string> {
+  const img = new Image()
+  img.src = picture
+  await img.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = img.width
+  canvas.height = img.height
+  const g = canvas.getContext('2d')!
+  g.drawImage(img, 0, 0)
+  const all = g.getImageData(0, 0, img.width, img.height)
+  for (let i = 0; i < all.data.length; i += 4) {
+    const [r, gr, b] = all.data.subarray(i, i + 3)
+    all.data.fill(255 * ((0.3 * r + 0.59 * gr + 0.11 * b) / 255) ** 0.8, i, i + 3)
+  }
+  g.putImageData(all, 0, 0)
+  return canvas.toDataURL('image/png')
 }
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
